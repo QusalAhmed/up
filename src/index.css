@@ -6,6 +6,12 @@
     font-family: 'Noto Sans Bengali', 'SolaimanLipi', 'Kalpurush', 'Nikosh', system-ui, -apple-system, sans-serif;
     overflow-x: clip;
   }
+
+  /* High-contrast accessible focus ring */
+  :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2.5px solid #047857;
+    outline-offset: 2px;
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -16,7 +22,306 @@
   scrollbar-width: none;
 }
 
-/* A4 Certificate Canvas Styles */
+/* Visually hidden utility keeping elements in the accessibility tree */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* =========================================================
+   Native <dialog> Top-Layer Animation & Scroll Containment
+   ========================================================= */
+dialog.modern-dialog {
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-width: min(94vw, 56rem);
+  max-height: 92dvh;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  transition-behavior: allow-discrete;
+}
+
+dialog.modern-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.modern-dialog::backdrop {
+  background-color: rgba(15, 23, 42, 0);
+  backdrop-filter: blur(0px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.modern-dialog[open]:where(:not([data-closing])) {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.modern-dialog[open]:where(:not([data-closing])) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.modern-dialog {
+    transform: translateY(10px) scale(0.97);
+  }
+
+  dialog.modern-dialog[open]:where(:not([data-closing])) {
+    transform: translateY(0) scale(1);
+  }
+
+  @starting-style {
+    dialog.modern-dialog[open]:where(:not([data-closing])) {
+      transform: translateY(10px) scale(0.97);
+    }
+  }
+}
+
+dialog.modern-dialog[open]:where(:not([data-closing]))::backdrop {
+  background-color: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(3px);
+}
+
+@starting-style {
+  dialog.modern-dialog[open]:where(:not([data-closing]))::backdrop {
+    background-color: rgba(15, 23, 42, 0);
+    backdrop-filter: blur(0px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.modern-dialog,
+  dialog.modern-dialog::backdrop {
+    transition-duration: 0.08s;
+  }
+}
+
+/* =========================================================
+   Native <details> Animated Accordion
+   ========================================================= */
+details.modern-details summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+details.modern-details summary::-webkit-details-marker {
+  display: none;
+}
+
+details.modern-details summary .disclosure-chevron {
+  transition: transform 0.2s ease;
+}
+
+details.modern-details[open] summary .disclosure-chevron {
+  transform: rotate(180deg);
+}
+
+details.modern-details::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+details.modern-details:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  details.modern-details::details-content {
+    transition-property: block-size, content-visibility, display;
+    transition-duration: 0.25s;
+    transition-timing-function: ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+}
+
+/* =========================================================
+   Form Controls & Post-Interaction Validation
+   ========================================================= */
+.studio-control {
+  font: inherit;
+  font-size: max(0.9375rem, 1em);
+  min-height: 44px;
+  box-sizing: border-box;
+}
+
+@media (pointer: coarse) {
+  .studio-control {
+    min-height: 48px;
+    font-size: max(1rem, 1em);
+  }
+}
+
+.field-error {
+  display: none;
+}
+
+.studio-control:is(:user-invalid, .user-invalid-fallback) {
+  border-color: #dc2626 !important;
+  background-color: #fef2f2;
+}
+
+.studio-control:is(:user-invalid, .user-invalid-fallback) + .field-error {
+  display: flex;
+}
+
+.studio-control:is(:user-valid, .user-valid-fallback) {
+  border-color: #059669;
+}
+
+/* =========================================================
+   Top-Layer Toast Popover
+   ========================================================= */
+.toast-popover {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  position: fixed;
+  inset: auto 1rem 4.75rem 1rem;
+  max-width: 26rem;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.2s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+@media (min-width: 640px) {
+  .toast-popover {
+    inset: auto 1.25rem 1.25rem auto;
+  }
+}
+
+.toast-popover:is(:popover-open, .toast-open-fallback) {
+  opacity: 1;
+}
+
+@starting-style {
+  .toast-popover:is(:popover-open, .toast-open-fallback) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toast-popover {
+    transform: translateY(8px);
+  }
+  .toast-popover:is(:popover-open, .toast-open-fallback) {
+    transform: translateY(0);
+  }
+  @starting-style {
+    .toast-popover:is(:popover-open, .toast-open-fallback) {
+      transform: translateY(8px);
+    }
+  }
+}
+
+/* =========================================================
+   Top-Layer Slide-Out Navigation Drawer (Slidebar)
+   ========================================================= */
+dialog.Drawer {
+  inset: 0 auto 0 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  width: min(21rem, 86vw);
+  max-width: min(21rem, 86vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  transition-behavior: allow-discrete;
+}
+
+dialog.Drawer:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.Drawer::backdrop {
+  background-color: rgba(15, 23, 42, 0);
+  backdrop-filter: blur(0px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.Drawer[open]:where(:not([data-closing])) {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.Drawer[open]:where(:not([data-closing])) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.Drawer {
+    transform: translateX(-100%);
+  }
+
+  dialog.Drawer[open]:where(:not([data-closing])) {
+    transform: translateX(0);
+  }
+
+  @starting-style {
+    dialog.Drawer[open]:where(:not([data-closing])) {
+      transform: translateX(-100%);
+    }
+  }
+}
+
+dialog.Drawer[open]:where(:not([data-closing]))::backdrop {
+  background-color: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(2px);
+}
+
+@starting-style {
+  dialog.Drawer[open]:where(:not([data-closing]))::backdrop {
+    background-color: rgba(15, 23, 42, 0);
+    backdrop-filter: blur(0px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.Drawer,
+  dialog.Drawer::backdrop {
+    transition-duration: 0.08s;
+  }
+}
+
+/* =========================================================
+   Preview Workspace Canvas & A4 Certificate Print Rules
+   ========================================================= */
+.preview-desk-bg {
+  background-color: #e2e8f0;
+  background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
 .certificate-paper {
   width: 210mm;
   min-height: 297mm;
@@ -56,6 +361,10 @@
 
   .no-print {
     display: none !important;
+  }
+
+  .preview-desk-bg {
+    background: #ffffff !important;
   }
 
   .print-only-container {

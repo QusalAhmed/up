@@ -1,15 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronRight,
   Edit3,
   Eye,
   FileText,
   History,
   Maximize2,
+  Menu,
   Palette,
   Printer,
   Save,
   Settings,
+  Sparkles,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -17,8 +21,8 @@ import { CertificateForm } from './components/CertificateForm';
 import { CertificatePreview } from './components/CertificatePreview';
 import { HistoryModal } from './components/HistoryModal';
 import { SettingsModal } from './components/SettingsModal';
+import { TemplateDrawer } from './components/TemplateDrawer';
 import {
-  CERTIFICATE_TEMPLATES,
   createEmptyFields,
   createSampleFields,
   getTemplateMeta,
@@ -81,16 +85,21 @@ export function App() {
     height: A4_HEIGHT_PX,
   });
 
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastPaused, setToastPaused] = useState(false);
 
+  const drawerId = useId();
   const toastTimerRef = useRef<number | null>(null);
+  const toastPopoverRef = useRef<HTMLDivElement>(null);
   const previewContainerRef = useRef<HTMLDivElement>(null);
   const paperWrapperRef = useRef<HTMLDivElement>(null);
 
   const currentFields = drafts[activeTemplate];
   const currentMeta = useMemo(() => getTemplateMeta(activeTemplate), [activeTemplate]);
+  const isAnyModalOpen = isDrawerOpen || isHistoryOpen || isSettingsOpen;
 
   useEffect(() => {
     saveOfficeSettings(settings);
@@ -128,20 +137,67 @@ export function App() {
     return () => observer.disconnect();
   }, [mobileTab, activeTemplate]);
 
+  // Manage popover="manual" toast visibility + auto-dismiss pause on focus/hover
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    const el = toastPopoverRef.current;
+    if (el && 'hidePopover' in el && el.matches(':popover-open')) {
+      try {
+        el.hidePopover();
+      } catch {
+        // Ignore if not open
+      }
+    }
+    setToast(null);
+  }, []);
+
+  useEffect(() => {
+    const el = toastPopoverRef.current;
+    if (!el) return;
+
+    if (toast && !isAnyModalOpen) {
+      if ('showPopover' in el && !el.matches(':popover-open')) {
+        try {
+          el.showPopover();
+        } catch {
+          // Fallback handled by class
+        }
+      }
+      if (!toastPaused) {
+        if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = window.setTimeout(dismissToast, 3600);
+      }
+    } else if ('hidePopover' in el && el.matches(':popover-open')) {
+      try {
+        el.hidePopover();
+      } catch {
+        // Ignore
+      }
+    }
+
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, [toast, toastPaused, isAnyModalOpen, dismissToast]);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setToastPaused(false);
+    // Announce via native ariaNotify if supported
+    const nav = document as unknown as { ariaNotify?: (text: string) => void };
+    if (typeof nav.ariaNotify === 'function') {
+      nav.ariaNotify(msg);
+    }
+  };
+
   const autoZoom = useMemo(() => {
-    const padding = containerWidth < 520 ? 16 : 32;
+    const padding = containerWidth < 520 ? 20 : 40;
     const available = Math.max(240, containerWidth - padding);
     const ratio = available / paperSize.width;
     return Math.min(0.95, Math.max(0.32, +ratio.toFixed(3)));
   }, [containerWidth, paperSize.width]);
 
   const effectiveZoom = zoomMode === 'auto' ? autoZoom : manualZoom;
-
-  const showToast = (msg: string) => {
-    setToast(msg);
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
-  };
 
   const handleTemplateSelect = (id: TemplateId) => {
     setActiveTemplate(id);
@@ -172,7 +228,7 @@ export function App() {
 
   const persistCurrentRecord = (silent = false): SavedCertificateRecord | null => {
     if (!currentFields.applicantName.trim()) {
-      if (!silent) showToast('সংরক্ষণের জন্য কমপক্ষে নাম লিখুন');
+      if (!silent) showToast('সংরক্ষণের জন্য কমপক্ষে আবেদনকারীর নাম লিখুন');
       return null;
     }
 
@@ -226,7 +282,7 @@ export function App() {
       }));
     }
 
-    if (!silent) showToast('সনদটি তালিকায় সংরক্ষিত হয়েছে');
+    if (!silent) showToast('সনদটি সংরক্ষিত তালিকায় যুক্ত হয়েছে');
     return newRecord;
   };
 
@@ -310,48 +366,74 @@ export function App() {
     setManualZoom(next);
   };
 
+  const isBlankDraft = !currentFields.applicantName.trim() && !currentFields.fatherOrHusbandName.trim();
+
   return (
-    <div className="min-h-screen flex flex-col bg-slate-100 text-slate-900 pb-16 lg:pb-0">
+    <div className="min-h-screen flex flex-col bg-slate-100 text-slate-900 pb-20 lg:pb-0">
       {/* Top Action Bar */}
-      <header className="no-print sticky top-0 z-30 bg-white border-b border-slate-200 shadow-xs">
-        <div className="max-w-[1680px] mx-auto px-3 sm:px-4 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-          {/* Brand */}
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-emerald-700 text-white flex items-center justify-center shadow-xs">
-              <FileText className="w-4 h-4 sm:w-5 sm:h-5" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-bold text-slate-900 leading-tight truncate">
-                ইউনিয়ন পরিষদ সনদ স্টুডিও
-              </h1>
-              <p className="text-[11px] sm:text-xs text-slate-500 truncate">
-                {settings.unionName}, {settings.upazila}, {settings.district}
-              </p>
+      <header className="no-print sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-200 shadow-2xs">
+        <div className="max-w-[1680px] mx-auto px-3 sm:px-5 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          {/* Brand + Slidebar Menu Trigger */}
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setIsDrawerOpen(true)}
+              aria-expanded={isDrawerOpen}
+              aria-controls={drawerId}
+              className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 hover:bg-emerald-100 px-2.5 sm:px-3 py-2 text-xs font-bold text-emerald-900 transition cursor-pointer shrink-0"
+              aria-label="আবেদন ও সনদ স্লাইডবার খুলুন"
+            >
+              <Menu className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+              <span className="hidden xs:inline sm:inline">সনদসমূহ</span>
+              <span className="hidden md:inline-flex items-center gap-0.5 rounded-lg bg-white border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                {currentMeta.shortTitle}
+                <ChevronRight className="w-3 h-3 text-emerald-600" aria-hidden="true" />
+              </span>
+            </button>
+
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="hidden sm:flex w-8 h-8 shrink-0 rounded-xl bg-gradient-to-br from-emerald-700 to-teal-700 text-white items-center justify-center shadow-xs">
+                <FileText className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-sm sm:text-base font-bold text-slate-900 leading-tight truncate">
+                  ইউনিয়ন পরিষদ সনদ স্টুডিও
+                </h1>
+                <p className="text-[11px] text-slate-500 truncate">
+                  {settings.unionName}, {settings.upazila}
+                </p>
+              </div>
             </div>
           </div>
 
           {/* Action Buttons */}
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {/* Color Mode Toggle (Desktop lg+) */}
-            <div className="hidden lg:inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+            <div
+              role="group"
+              aria-label="প্রিন্টের রঙের ধরন"
+              className="hidden lg:inline-flex rounded-xl border border-slate-200 bg-slate-100/80 p-0.5"
+            >
               <button
                 type="button"
+                aria-pressed={colorMode === 'color'}
                 onClick={() => setColorMode('color')}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                   colorMode === 'color'
-                    ? 'bg-white text-emerald-700 shadow-xs'
+                    ? 'bg-white text-emerald-700 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Palette className="w-3.5 h-3.5" />
+                <Palette className="w-3.5 h-3.5" aria-hidden="true" />
                 মূল রঙিন
               </button>
               <button
                 type="button"
+                aria-pressed={colorMode === 'bw'}
                 onClick={() => setColorMode('bw')}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                   colorMode === 'bw'
-                    ? 'bg-white text-slate-900 shadow-xs'
+                    ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -362,13 +444,13 @@ export function App() {
             <button
               type="button"
               onClick={() => setIsHistoryOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
               title="সংরক্ষিত তালিকা"
             >
-              <History className="w-4 h-4 text-slate-600 shrink-0" />
+              <History className="w-4 h-4 text-slate-600 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline lg:hidden">তালিকা</span>
               <span className="hidden lg:inline">সংরক্ষিত তালিকা</span>
-              <span className="inline-flex items-center justify-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+              <span className="inline-flex items-center justify-center rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
                 {toBengaliDigits(history.length)}
               </span>
             </button>
@@ -376,10 +458,10 @@ export function App() {
             <button
               type="button"
               onClick={() => setIsSettingsOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
               title="কার্যালয় সেটিংস"
             >
-              <Settings className="w-4 h-4 text-slate-600 shrink-0" />
+              <Settings className="w-4 h-4 text-slate-600 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline lg:hidden">সেটিংস</span>
               <span className="hidden lg:inline">কার্যালয় সেটিংস</span>
             </button>
@@ -387,9 +469,9 @@ export function App() {
             <button
               type="button"
               onClick={() => persistCurrentRecord(false)}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-emerald-600 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition cursor-pointer"
             >
-              <Save className="w-4 h-4" />
+              <Save className="w-4 h-4" aria-hidden="true" />
               <span className="lg:hidden">সংরক্ষণ</span>
               <span className="hidden lg:inline">সংরক্ষণ করুন</span>
             </button>
@@ -397,37 +479,11 @@ export function App() {
             <button
               type="button"
               onClick={handlePrintPdf}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 sm:px-3.5 lg:px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 shadow-xs transition cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 lg:px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 shadow-xs transition cursor-pointer"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-4 h-4" aria-hidden="true" />
               প্রিন্ট / পিডিএফ (A4)
             </button>
-          </div>
-        </div>
-
-        {/* Template Selector Bar */}
-        <div className="border-t border-slate-100 bg-slate-50/80">
-          <div className="max-w-[1680px] mx-auto px-3 sm:px-4 py-2 flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
-            <span className="text-[11px] font-bold text-slate-500 shrink-0 mr-1 hidden sm:inline">
-              আবেদন / সনদের ধরন:
-            </span>
-            {CERTIFICATE_TEMPLATES.map((tpl) => {
-              const active = tpl.id === activeTemplate;
-              return (
-                <button
-                  key={tpl.id}
-                  type="button"
-                  onClick={() => handleTemplateSelect(tpl.id)}
-                  className={`shrink-0 rounded-full px-3 sm:px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                    active
-                      ? 'bg-emerald-700 text-white shadow-xs'
-                      : 'bg-white border border-slate-200 text-slate-700 hover:border-emerald-400 hover:text-emerald-700'
-                  }`}
-                >
-                  {tpl.shortTitle}
-                </button>
-              );
-            })}
           </div>
         </div>
 
@@ -436,26 +492,28 @@ export function App() {
           <div className="grid grid-cols-2 flex-1 rounded-xl bg-slate-100 p-1">
             <button
               type="button"
+              aria-pressed={mobileTab === 'form'}
               onClick={() => setMobileTab('form')}
               className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition cursor-pointer ${
                 mobileTab === 'form'
-                  ? 'bg-white text-emerald-700 shadow-xs'
+                  ? 'bg-white text-emerald-700 shadow-2xs'
                   : 'text-slate-600'
               }`}
             >
-              <Edit3 className="w-3.5 h-3.5" />
+              <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
               তথ্য পূরণ
             </button>
             <button
               type="button"
+              aria-pressed={mobileTab === 'preview'}
               onClick={() => setMobileTab('preview')}
               className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition cursor-pointer ${
                 mobileTab === 'preview'
-                  ? 'bg-white text-emerald-700 shadow-xs'
+                  ? 'bg-white text-emerald-700 shadow-2xs'
                   : 'text-slate-600'
               }`}
             >
-              <Eye className="w-3.5 h-3.5" />
+              <Eye className="w-3.5 h-3.5" aria-hidden="true" />
               লাইভ প্রিভিউ (A4)
             </button>
           </div>
@@ -466,17 +524,17 @@ export function App() {
             className="lg:hidden shrink-0 inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-[11px] font-semibold text-slate-700 cursor-pointer"
             title="রঙিন / সাদা-কালো প্রিন্ট মোড"
           >
-            <Palette className="w-3.5 h-3.5 text-emerald-700" />
+            <Palette className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
             {colorMode === 'color' ? 'রঙিন' : 'সাদা-কালো'}
           </button>
         </div>
       </header>
 
       {/* Main Split Workspace */}
-      <main className="flex-1 max-w-[1680px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-6 lg:p-5 print-only-container">
+      <main className="flex-1 max-w-[1680px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-5 lg:p-5 print-only-container">
         {/* Left Form Panel */}
         <section
-          className={`no-print lg:col-span-5 xl:col-span-4 bg-white lg:rounded-2xl border-b lg:border border-slate-200 shadow-xs p-4 sm:p-5 lg:max-h-[calc(100vh-145px)] lg:overflow-y-auto ${
+          className={`no-print lg:col-span-5 xl:col-span-4 bg-slate-50 lg:bg-white lg:rounded-2xl border-b lg:border border-slate-200 shadow-xs p-3.5 sm:p-5 lg:self-start ${
             mobileTab === 'form' ? 'block' : 'hidden lg:block'
           }`}
         >
@@ -487,29 +545,38 @@ export function App() {
             onChange={handleFieldsChange}
             onFillSample={handleFillSample}
             onReset={handleResetForm}
+            onSave={() => persistCurrentRecord(false)}
+            onPrint={handlePrintPdf}
+            onOpenDrawer={() => setIsDrawerOpen(true)}
           />
         </section>
 
         {/* Right Live A4 Preview & Print Target */}
         <section
           ref={previewContainerRef}
-          className={`lg:col-span-7 xl:col-span-8 flex-col items-center print-only-container ${
+          className={`lg:col-span-7 xl:col-span-8 flex-col items-center lg:rounded-2xl lg:border lg:border-slate-200/80 preview-desk-bg print-only-container ${
             mobileTab === 'preview' ? 'flex' : 'hidden lg:flex'
           }`}
         >
-          {/* Preview Zoom Toolbar */}
-          <div className="no-print w-full flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 lg:px-0 py-2.5 mb-1">
-            <div className="text-xs font-semibold text-slate-600 truncate">
-              লাইভ A4 প্রিভিউ — <span className="text-slate-900">{currentMeta.title}</span>
+          {/* Preview Studio Toolbar */}
+          <div className="no-print w-full flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2.5 border-b border-slate-200/70 bg-white/80 backdrop-blur-xs lg:rounded-t-2xl">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-xs font-bold text-slate-800 truncate">
+                {currentMeta.title}
+              </span>
+              <span className="hidden sm:inline-flex items-center rounded-md bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                A4 (২১০×২৯৭ মিমি)
+              </span>
             </div>
-            <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-2 py-1 shadow-2xs ml-auto">
+
+            <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl px-2 py-1 shadow-2xs ml-auto">
               <button
                 type="button"
                 onClick={() => handleZoomStep(-0.08)}
-                className="p-1 rounded hover:bg-slate-100 text-slate-600 cursor-pointer"
-                title="ছোট করুন"
+                className="p-1 rounded-lg hover:bg-slate-100 text-slate-600 cursor-pointer"
+                aria-label="প্রিভিউ ছোট করুন"
               >
-                <ZoomOut className="w-3.5 h-3.5" />
+                <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
               <span className="text-xs font-semibold text-slate-700 min-w-[40px] text-center">
                 {toBengaliDigits(Math.round(effectiveZoom * 100))}%
@@ -517,31 +584,60 @@ export function App() {
               <button
                 type="button"
                 onClick={() => handleZoomStep(0.08)}
-                className="p-1 rounded hover:bg-slate-100 text-slate-600 cursor-pointer"
-                title="বড় করুন"
+                className="p-1 rounded-lg hover:bg-slate-100 text-slate-600 cursor-pointer"
+                aria-label="প্রিভিউ বড় করুন"
               >
-                <ZoomIn className="w-3.5 h-3.5" />
+                <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => setZoomMode('auto')}
-                className={`ml-1 inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold transition cursor-pointer ${
+                className={`ml-1 inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold transition cursor-pointer ${
                   zoomMode === 'auto'
                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                     : 'text-slate-600 hover:bg-slate-100'
                 }`}
                 title="স্ক্রিন অনুযায়ী অটো-ফিট"
               >
-                <Maximize2 className="w-3 h-3" />
+                <Maximize2 className="w-3 h-3" aria-hidden="true" />
                 ফিট
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setZoomMode('manual');
+                  setManualZoom(1);
+                }}
+                className={`hidden sm:inline-flex rounded-lg px-2 py-0.5 text-[11px] font-semibold transition cursor-pointer ${
+                  zoomMode === 'manual' && manualZoom === 1
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                ১০০%
               </button>
             </div>
           </div>
 
+          {/* Gentle Prompt when Template is Empty */}
+          {isBlankDraft && (
+            <div className="no-print mx-3 mt-3 inline-flex flex-wrap items-center justify-center gap-2 rounded-full bg-white/95 border border-emerald-200 px-3.5 py-1.5 shadow-xs text-xs text-slate-700">
+              <span>ফর্মটি এখনো খালি — তথ্য লিখুন অথবা নমুনা দেখে নিন:</span>
+              <button
+                type="button"
+                onClick={handleFillSample}
+                className="inline-flex items-center gap-1 font-bold text-emerald-700 hover:underline cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                নমুনা ভরুন
+              </button>
+            </div>
+          )}
+
           {/* Responsive Scaled A4 Container */}
-          <div className="w-full overflow-x-auto flex justify-center px-2 sm:px-4 lg:px-0 pb-8 print-only-container">
+          <div className="w-full overflow-x-auto flex justify-center px-2 sm:px-4 py-5 pb-10 print-only-container">
             <div
-              className="relative shrink-0 shadow-2xl rounded-xs bg-white print-reset-box"
+              className="relative shrink-0 shadow-2xl ring-1 ring-slate-900/10 rounded-xs bg-white print-reset-box"
               style={{
                 width: `${Math.round(paperSize.width * effectiveZoom)}px`,
                 height: `${Math.round(paperSize.height * effectiveZoom)}px`,
@@ -572,9 +668,9 @@ export function App() {
         <button
           type="button"
           onClick={() => persistCurrentRecord(false)}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-600 bg-emerald-50 py-2.5 text-xs font-bold text-emerald-700 cursor-pointer"
+          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-600 bg-emerald-50 py-2.5 text-xs font-bold text-emerald-800 cursor-pointer"
         >
-          <Save className="w-4 h-4" />
+          <Save className="w-4 h-4" aria-hidden="true" />
           সংরক্ষণ
         </button>
         <button
@@ -582,12 +678,22 @@ export function App() {
           onClick={handlePrintPdf}
           className="flex-[1.4] inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 py-2.5 text-xs font-bold text-white shadow-xs cursor-pointer"
         >
-          <Printer className="w-4 h-4" />
+          <Printer className="w-4 h-4" aria-hidden="true" />
           প্রিন্ট / পিডিএফ (A4)
         </button>
       </div>
 
-      {/* Modals */}
+      {/* Top-Layer Slide-Out Template Drawer */}
+      <TemplateDrawer
+        drawerId={drawerId}
+        isOpen={isDrawerOpen}
+        activeTemplate={activeTemplate}
+        settings={settings}
+        onSelectTemplate={handleTemplateSelect}
+        onClose={() => setIsDrawerOpen(false)}
+      />
+
+      {/* Native <dialog> Modals */}
       <HistoryModal
         isOpen={isHistoryOpen}
         records={history}
@@ -600,7 +706,6 @@ export function App() {
       />
 
       <SettingsModal
-        key={isSettingsOpen ? 'open' : 'closed'}
         isOpen={isSettingsOpen}
         settings={settings}
         onClose={() => setIsSettingsOpen(false)}
@@ -610,13 +715,42 @@ export function App() {
         }}
       />
 
-      {/* Toast Notification */}
-      {toast && (
-        <div className="no-print fixed bottom-16 sm:bottom-5 right-4 sm:right-5 left-4 sm:left-auto z-50 flex items-center justify-center sm:justify-start gap-2 rounded-xl bg-slate-900 text-white px-4 py-2.5 text-xs font-semibold shadow-lg">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{toast}</span>
+      {/* Accessible Top-Layer Popover Toast Notification Region */}
+      <div role="region" aria-label="বিজ্ঞপ্তি" className="no-print">
+        <div
+          ref={toastPopoverRef}
+          {...({ popover: 'manual' } as Record<string, string>)}
+          onMouseEnter={() => setToastPaused(true)}
+          onMouseLeave={() => setToastPaused(false)}
+          onFocus={() => setToastPaused(true)}
+          onBlur={() => setToastPaused(false)}
+          className={`toast-popover ${toast && !isAnyModalOpen ? 'toast-open-fallback' : ''}`}
+        >
+          {toast && !isAnyModalOpen && (
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-900 text-white px-4 py-3 text-xs font-semibold shadow-xl border border-slate-700">
+              <div className="flex items-center gap-2 min-w-0">
+                <CheckCircle2
+                  className="w-4 h-4 text-emerald-400 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{toast}</span>
+              </div>
+              <button
+                type="button"
+                onClick={dismissToast}
+                className="rounded-lg p-1 text-slate-300 hover:bg-slate-800 hover:text-white transition cursor-pointer shrink-0"
+                aria-label="বিজ্ঞপ্তি বন্ধ করুন"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </div>
-      )}
+        {/* Fallback live region for assistive tech without ariaNotify */}
+        <p className="visually-hidden" aria-live="polite">
+          {toast && !isAnyModalOpen ? toast : ''}
+        </p>
+      </div>
     </div>
   );
 }

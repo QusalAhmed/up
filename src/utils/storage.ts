@@ -9,7 +9,15 @@ export function loadOfficeSettings(): OfficeSettings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_OFFICE_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<OfficeSettings>;
-    return { ...DEFAULT_OFFICE_SETTINGS, ...parsed };
+    const merged = { ...DEFAULT_OFFICE_SETTINGS, ...parsed };
+    // Clear previous built-in signatory defaults so the stamp space stays blank
+    if (merged.signatoryName === 'মোঃ আব্দুর রহমান') {
+      merged.signatoryName = '';
+    }
+    if (merged.signatorySubtitle === 'প্যানেল চেয়ারম্যান-১') {
+      merged.signatorySubtitle = '';
+    }
+    return merged;
   } catch {
     return DEFAULT_OFFICE_SETTINGS;
   }

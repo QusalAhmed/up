@@ -820,7 +820,7 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
                   type="text"
                   value={fields.signatoryNameOverride}
                   onChange={(e) => updateField('signatoryNameOverride', e.target.value)}
-                  placeholder={settings.signatoryName}
+                  placeholder={settings.signatoryName || 'ঐচ্ছিক (সিলের জন্য ফাঁকা)'}
                   className={inputClass}
                 />
               </div>

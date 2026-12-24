@@ -1,5 +1,6 @@
 import React from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import govtSealUrl from '../../asset/Government_Seal_of_Bangladesh.svg';
 import { getTemplateMeta } from '../data/templates';
 import type {
   CertificateFields,
@@ -8,7 +9,6 @@ import type {
   TemplateId,
 } from '../types/certificate';
 import { toBengaliDigits } from '../utils/bengali';
-import { GovtEmblem } from './GovtEmblem';
 
 interface CertificatePreviewProps {
   templateId: TemplateId;
@@ -130,18 +130,31 @@ const SignatoryBlock: React.FC<{
           <div>
             {ctx.upazila}, {ctx.district}, {settings.country}
           </div>
-          <div className="font-bold text-[14px] mt-0.5">{ctx.signatoryName}</div>
-          {ctx.signatorySubtitle && (
-            <div className="text-[12.5px]">{ctx.signatorySubtitle}</div>
-          )}
+          {/* Reserved space for official physical stamp */}
+          <div className="min-h-[68px] mt-1 flex flex-col justify-start">
+            {ctx.signatoryName && (
+              <div className="font-bold text-[14px]">{ctx.signatoryName}</div>
+            )}
+            {ctx.signatorySubtitle && (
+              <div className="text-[12.5px]">{ctx.signatorySubtitle}</div>
+            )}
+          </div>
         </>
       ) : (
         <>
-          <div className="font-bold text-[14px]">{ctx.signatoryName}</div>
+          {ctx.signatoryName && (
+            <div className="font-bold text-[14px]">{ctx.signatoryName}</div>
+          )}
           <div className="font-semibold">{ctx.signatoryTitle}</div>
           <div>{ctx.unionName}</div>
           <div>
             {ctx.upazila}, {ctx.district}
+          </div>
+          {/* Reserved space for official physical stamp */}
+          <div className="min-h-[56px] mt-1 flex flex-col justify-start">
+            {ctx.signatorySubtitle && (
+              <div className="text-[12.5px]">{ctx.signatorySubtitle}</div>
+            )}
           </div>
         </>
       )}
@@ -165,19 +178,26 @@ const ClassicTableCertificate: React.FC<{
         <div className="flex-1 border-[1px] border-neutral-900 px-7 py-6 flex flex-col relative overflow-hidden">
           {/* Center Watermark */}
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-0">
-            <GovtEmblem
-              variant={ctx.isMono ? 'mono' : 'mono'}
-              className="w-[310px] h-[310px]"
-              opacity={0.07}
+            <img
+              src={govtSealUrl}
+              alt=""
+              aria-hidden="true"
+              className={`w-[320px] h-[320px] object-contain ${
+                ctx.isMono ? 'grayscale contrast-125' : ''
+              }`}
+              style={{ opacity: ctx.isMono ? 0.08 : 0.11 }}
             />
           </div>
 
           <div className="relative z-10 flex-1 flex flex-col">
             {/* Top Header */}
             <div className="flex flex-col items-center text-center mb-4">
-              <GovtEmblem
-                variant={ctx.isMono ? 'mono' : 'mono'}
-                className="w-[74px] h-[74px] mb-2"
+              <img
+                src={govtSealUrl}
+                alt="গণপ্রজাতন্ত্রী বাংলাদেশ সরকার সিল"
+                className={`w-[74px] h-[74px] object-contain mb-2 ${
+                  ctx.isMono ? 'grayscale contrast-125' : ''
+                }`}
               />
               <h1 className="text-[18px] font-bold tracking-tight text-neutral-900">
                 {ctx.unionName}
@@ -433,10 +453,14 @@ const PurpleDottedCertificate: React.FC<{
         >
           {/* Central Watermark */}
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-0">
-            <GovtEmblem
-              variant={ctx.isMono ? 'mono' : 'color'}
-              className="w-[330px] h-[330px]"
-              opacity={ctx.isMono ? 0.08 : 0.14}
+            <img
+              src={govtSealUrl}
+              alt=""
+              aria-hidden="true"
+              className={`w-[330px] h-[330px] object-contain ${
+                ctx.isMono ? 'grayscale contrast-125' : ''
+              }`}
+              style={{ opacity: ctx.isMono ? 0.08 : 0.13 }}
             />
           </div>
 
@@ -458,9 +482,12 @@ const PurpleDottedCertificate: React.FC<{
                 </div>
               </div>
               <div className="absolute right-0 top-0">
-                <GovtEmblem
-                  variant={ctx.isMono ? 'mono' : 'color'}
-                  className="w-[74px] h-[74px]"
+                <img
+                  src={govtSealUrl}
+                  alt="গণপ্রজাতন্ত্রী বাংলাদেশ সরকার সিল"
+                  className={`w-[74px] h-[74px] object-contain ${
+                    ctx.isMono ? 'grayscale contrast-125' : ''
+                  }`}
                 />
               </div>
             </div>

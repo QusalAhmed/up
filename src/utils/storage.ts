@@ -1,8 +1,50 @@
-import { DEFAULT_OFFICE_SETTINGS } from '../data/templates';
-import type { OfficeSettings, SavedCertificateRecord } from '../types/certificate';
+import {
+  CERTIFICATE_TEMPLATES,
+  createEmptyFields,
+  DEFAULT_OFFICE_SETTINGS,
+} from '../data/templates';
+import type {
+  OfficeSettings,
+  SavedCertificateRecord,
+  TemplateId,
+} from '../types/certificate';
 
 const SETTINGS_KEY = 'up_office_settings_v1';
 const HISTORY_KEY = 'up_certificate_history_v1';
+
+const VALID_TEMPLATE_IDS = new Set<string>(CERTIFICATE_TEMPLATES.map((t) => t.id));
+
+function normalizeTemplateId(rawId: string): TemplateId {
+  if (rawId === 'income') return 'protaon-year';
+  if (VALID_TEMPLATE_IDS.has(rawId)) return rawId as TemplateId;
+  return 'warish';
+}
+
+function normalizeRecord(
+  raw: SavedCertificateRecord,
+  settings: OfficeSettings
+): SavedCertificateRecord {
+  const templateId = normalizeTemplateId(raw.templateId);
+  const empty = createEmptyFields(templateId, settings);
+  const fields = {
+    ...empty,
+    ...(raw.fields ?? {}),
+    applicantDetails: {
+      ...empty.applicantDetails,
+      ...(raw.fields?.applicantDetails ?? {}),
+    },
+    trade: {
+      ...empty.trade,
+      ...(raw.fields?.trade ?? {}),
+      fees: {
+        ...empty.trade.fees,
+        ...(raw.fields?.trade?.fees ?? {}),
+      },
+    },
+    rows: Array.isArray(raw.fields?.rows) ? raw.fields.rows : empty.rows,
+  };
+  return { ...raw, templateId, fields };
+}
 
 export function loadOfficeSettings(): OfficeSettings {
   try {
@@ -10,7 +52,6 @@ export function loadOfficeSettings(): OfficeSettings {
     if (!raw) return DEFAULT_OFFICE_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<OfficeSettings>;
     const merged = { ...DEFAULT_OFFICE_SETTINGS, ...parsed };
-    // Clear previous built-in signatory defaults so the stamp space stays blank
     if (merged.signatoryName === 'মোঃ আব্দুর রহমান') {
       merged.signatoryName = '';
     }
@@ -36,7 +77,9 @@ export function loadCertificateHistory(): SavedCertificateRecord[] {
     const raw = localStorage.getItem(HISTORY_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as SavedCertificateRecord[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    const settings = loadOfficeSettings();
+    return (parsed as SavedCertificateRecord[]).map((r) => normalizeRecord(r, settings));
   } catch {
     return [];
   }
@@ -75,10 +118,11 @@ export function parseBackupJson(jsonText: string): BackupPayload {
   if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.history)) {
     throw new Error('অবৈধ ব্যাকআপ ফাইল');
   }
+  const settings = { ...DEFAULT_OFFICE_SETTINGS, ...(parsed.settings ?? {}) };
   return {
     version: 1,
     exportedAt: parsed.exportedAt ?? new Date().toISOString(),
-    settings: { ...DEFAULT_OFFICE_SETTINGS, ...(parsed.settings ?? {}) },
-    history: parsed.history,
+    settings,
+    history: parsed.history.map((r) => normalizeRecord(r, settings)),
   };
 }

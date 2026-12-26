@@ -6,22 +6,25 @@ import {
   Calendar,
   CheckCircle2,
   ChevronDown,
-  PanelLeft,
+  FileText,
+  Globe,
   Plus,
   Printer,
   RotateCcw,
   Save,
   Sparkles,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { getTemplateMeta } from '../data/templates';
 import type {
   CertificateFields,
+  ExtraFieldKey,
   OfficeSettings,
   TablePersonRow,
   TemplateId,
 } from '../types/certificate';
-import { toBengaliDigits, todayBengaliDate } from '../utils/bengali';
+import { toAsciiDigits, toBengaliDigits, todayBengaliDate } from '../utils/bengali';
 
 interface CertificateFormProps {
   templateId: TemplateId;
@@ -32,11 +35,10 @@ interface CertificateFormProps {
   onReset: () => void;
   onSave: () => void;
   onPrint: () => void;
-  onOpenDrawer: () => void;
 }
 
 const inputClass =
-  'studio-control w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none transition';
+  'studio-control w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none transition';
 
 const labelClass = 'block text-xs font-semibold text-slate-800 mb-1';
 
@@ -65,6 +67,14 @@ const RELATION_OPTIONS: Array<{
   { value: 'স্বামীঃ', label: 'স্বামী' },
 ];
 
+function sumTradeFees(fees: CertificateFields['trade']['fees']): number {
+  const vals = Object.values(fees);
+  return vals.reduce((acc, v) => {
+    const num = Number.parseFloat(toAsciiDigits(v || '0').replace(/[^0-9.]/g, ''));
+    return acc + (Number.isFinite(num) ? num : 0);
+  }, 0);
+}
+
 export const CertificateForm: React.FC<CertificateFormProps> = ({
   templateId,
   fields,
@@ -74,11 +84,11 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
   onReset,
   onSave,
   onPrint,
-  onOpenDrawer,
 }) => {
   const formRef = useRef<HTMLFormElement>(null);
   const baseId = useId();
   const meta = getTemplateMeta(templateId);
+  const isEn = meta.defaultLanguage === 'en' || fields.language === 'en';
 
   const readiness = useMemo(() => {
     const checks = [
@@ -87,11 +97,17 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
       Boolean(fields.village.trim()),
       Boolean(fields.wardNo.trim()),
     ];
-    if (templateId === 'death') checks.push(Boolean(fields.deathDate.trim()));
-    if (templateId === 'income') checks.push(Boolean(fields.occupation.trim()));
+    if (meta.hasTradeFields) {
+      checks.push(Boolean(fields.trade.organizationName.trim()));
+    }
+    meta.extraFields.forEach((ef) => {
+      if (ef.required) {
+        checks.push(Boolean(String(fields[ef.key] ?? '').trim()));
+      }
+    });
     const done = checks.filter(Boolean).length;
     return { done, total: checks.length, isComplete: done === checks.length };
-  }, [fields, templateId]);
+  }, [fields, meta]);
 
   const updateField = <K extends keyof CertificateFields>(
     key: K,
@@ -99,10 +115,60 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
     convertDigits = false
   ) => {
     const finalVal =
-      convertDigits && typeof value === 'string'
+      convertDigits && !isEn && typeof value === 'string'
         ? (toBengaliDigits(value) as CertificateFields[K])
         : value;
     onChange({ ...fields, [key]: finalVal });
+  };
+
+  const updateApplicantDetail = (key: keyof CertificateFields['applicantDetails'], val: string) => {
+    onChange({
+      ...fields,
+      applicantDetails: { ...fields.applicantDetails, [key]: val },
+    });
+  };
+
+  const updateTrade = <K extends keyof CertificateFields['trade']>(
+    key: K,
+    val: CertificateFields['trade'][K],
+    convertDigits = false
+  ) => {
+    const finalVal =
+      convertDigits && !isEn && typeof val === 'string'
+        ? (toBengaliDigits(val) as CertificateFields['trade'][K])
+        : val;
+    onChange({
+      ...fields,
+      trade: { ...fields.trade, [key]: finalVal },
+    });
+  };
+
+  const updateTradeFee = (
+    feeKey: keyof CertificateFields['trade']['fees'],
+    val: string
+  ) => {
+    onChange({
+      ...fields,
+      trade: {
+        ...fields.trade,
+        fees: {
+          ...fields.trade.fees,
+          [feeKey]: isEn ? val : toBengaliDigits(val),
+        },
+      },
+    });
+  };
+
+  const handleTradePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        updateTrade('photoDataUrl', reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const addRow = () => {
@@ -122,7 +188,7 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
     rawValue: string,
     convertDigits = false
   ) => {
-    const value = convertDigits ? toBengaliDigits(rawValue) : rawValue;
+    const value = convertDigits && !isEn ? toBengaliDigits(rawValue) : rawValue;
     onChange({
       ...fields,
       rows: fields.rows.map((r) => (r.id === id ? { ...r, [key]: value } : r)),
@@ -161,6 +227,7 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
   const headingId = `${baseId}-form-title`;
   const relationListId = `${baseId}-relations`;
   const wardListId = `${baseId}-wards`;
+  const totalTradeFee = meta.hasTradeFields ? sumTradeFees(fields.trade.fees) : 0;
 
   return (
     <form
@@ -168,10 +235,10 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
       noValidate
       onSubmit={handleSubmit}
       aria-labelledby={headingId}
-      className="space-y-5"
+      className="space-y-4"
     >
-      {/* Template Header Card & Readiness */}
-      <div className="rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50/90 via-white to-slate-50 p-4 space-y-3">
+      {/* Template Info & Quick Controls Card */}
+      <div className="rounded-xl border border-slate-200 bg-gradient-to-r from-teal-50/70 via-white to-indigo-50/50 p-4 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 id={headingId} className="text-base font-bold text-slate-900">
@@ -193,19 +260,68 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <button
-            type="button"
-            onClick={onOpenDrawer}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 transition cursor-pointer"
-          >
-            <PanelLeft className="w-3.5 h-3.5" aria-hidden="true" />
-            অন্য সনদ বাছাই
-          </button>
+        {/* Mode Toggles (Language / Document Mode) & Sample Actions */}
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          {meta.supportsApplicationMode && (
+            <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+              <button
+                type="button"
+                onClick={() => updateField('documentMode', 'certificate')}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                  fields.documentMode === 'certificate'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                মূল সনদ
+              </button>
+              <button
+                type="button"
+                onClick={() => updateField('documentMode', 'application')}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                  fields.documentMode === 'application'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                আবেদনপত্র
+              </button>
+            </div>
+          )}
+
+          {meta.supportsEnglish && fields.documentMode !== 'application' && (
+            <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+              <button
+                type="button"
+                onClick={() => updateField('language', 'bn')}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                  fields.language === 'bn'
+                    ? 'bg-teal-600 text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                বাংলা
+              </button>
+              <button
+                type="button"
+                onClick={() => updateField('language', 'en')}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                  fields.language === 'en'
+                    ? 'bg-teal-600 text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Globe className="w-3 h-3" />
+                English
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={onFillSample}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 transition cursor-pointer shadow-2xs"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1abc9c] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#16a085] transition cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             নমুনা তথ্য ভরুন
@@ -213,7 +329,7 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
           <button
             type="button"
             onClick={onReset}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-white border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             নতুন খালি ফর্ম
@@ -222,19 +338,16 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
       </div>
 
       {/* Step 1: Certificate Number & Date */}
-      <fieldset className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+      <fieldset className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
         <legend className="px-1.5 text-xs font-bold text-slate-700">
-          ১. সনদ নম্বর ও তারিখ
+          ১. {meta.numberLabel} ও তারিখ
         </legend>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
           <div>
             <label htmlFor={`${baseId}-cert-no`} className={labelClass}>
               {meta.numberLabel}
             </label>
-            <p id={`${baseId}-cert-no-hint`} className="text-[11px] text-slate-500 mb-1">
-              ইংরেজি সংখ্যা লিখলে স্বয়ংক্রিয়ভাবে বাংলায় রূপান্তর হবে
-            </p>
             <input
               id={`${baseId}-cert-no`}
               name="certificateNo"
@@ -242,7 +355,6 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
               inputMode="numeric"
               enterKeyHint="next"
               autoComplete="off"
-              aria-describedby={`${baseId}-cert-no-hint`}
               value={fields.certificateNo}
               onChange={(e) => updateField('certificateNo', e.target.value, true)}
               placeholder="যেমনঃ ৩৩৫৩"
@@ -258,36 +370,233 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
               <button
                 type="button"
                 onClick={() => updateField('issueDate', todayBengaliDate())}
-                className="inline-flex items-center gap-1 rounded-md bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 px-2 py-0.5 text-[11px] font-semibold text-slate-700 transition cursor-pointer"
+                className="inline-flex items-center gap-1 rounded bg-slate-100 hover:bg-teal-50 hover:text-teal-700 px-2 py-0.5 text-[11px] font-semibold text-slate-700 transition cursor-pointer"
               >
                 <Calendar className="w-3 h-3" aria-hidden="true" />
                 আজকের তারিখ
               </button>
             </div>
-            <p id={`${baseId}-date-hint`} className="text-[11px] text-slate-500 mb-1">
-              ফরম্যাট: দিন-মাস-বছর (যেমন ২১-১২-২০২৬)
-            </p>
             <input
               id={`${baseId}-issue-date`}
               name="issueDate"
               type="text"
               inputMode="numeric"
               enterKeyHint="next"
-              aria-describedby={`${baseId}-date-hint`}
               value={fields.issueDate}
               onChange={(e) => updateField('issueDate', e.target.value, true)}
-              placeholder="যেমনঃ ২১-১২-২০২৬"
+              placeholder="যেমনঃ ২৬-১২-২০২৬"
               className={inputClass}
             />
           </div>
         </div>
       </fieldset>
 
+      {/* Warish Application Mode: Applicant Block */}
+      {templateId === 'warish' && fields.documentMode === 'application' && (
+        <fieldset className="rounded-xl border border-indigo-200 bg-indigo-50/30 p-4 space-y-3">
+          <legend className="px-1.5 text-xs font-bold text-indigo-800">
+            আবেদনকারীর তথ্য (আবেদনপত্রের জন্য)
+          </legend>
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>আবেদনকারীর নাম</label>
+              <input
+                type="text"
+                value={fields.applicantDetails.name}
+                onChange={(e) => updateApplicantDetail('name', e.target.value)}
+                placeholder="যেমনঃ হালেমা বেওয়া"
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>পিতা/স্বামী</label>
+              <input
+                type="text"
+                value={fields.applicantDetails.guardian}
+                onChange={(e) => updateApplicantDetail('guardian', e.target.value)}
+                placeholder="পিতা/স্বামীর নাম"
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>মাতা</label>
+              <input
+                type="text"
+                value={fields.applicantDetails.mother}
+                onChange={(e) => updateApplicantDetail('mother', e.target.value)}
+                placeholder="মাতার নাম"
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>গ্রাম</label>
+              <input
+                type="text"
+                value={fields.applicantDetails.village}
+                onChange={(e) => updateApplicantDetail('village', e.target.value)}
+                placeholder="গ্রামের নাম"
+                className={inputClass}
+              />
+            </div>
+          </div>
+        </fieldset>
+      )}
+
+      {/* Trade Licence Structured Section */}
+      {meta.hasTradeFields && (
+        <fieldset className="rounded-xl border border-teal-200 bg-teal-50/20 p-4 space-y-3.5">
+          <legend className="px-1.5 text-xs font-bold text-teal-800">
+            প্রতিষ্ঠান ও ব্যবসার তথ্য (ট্রেড লাইসেন্স)
+          </legend>
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+            <div className="sm:col-span-2">
+              <label htmlFor={`${baseId}-org`} className={labelClass}>
+                প্রতিষ্ঠানের নাম <span className="text-rose-600">*</span>
+              </label>
+              <input
+                id={`${baseId}-org`}
+                type="text"
+                required
+                value={fields.trade.organizationName}
+                onChange={(e) => updateTrade('organizationName', e.target.value)}
+                placeholder={isEn ? 'e.g. Mayer Doa Enterprise' : 'যেমনঃ মায়ের দোয়া এন্টারপ্রাইজ'}
+                className={inputClass}
+              />
+              <p className="field-error items-center gap-1 text-xs font-medium text-rose-600 mt-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>প্রতিষ্ঠানের নাম লিখুন</span>
+              </p>
+            </div>
+            <div>
+              <label className={labelClass}>ব্যবসার প্রকৃতি</label>
+              <input
+                type="text"
+                value={fields.trade.businessNature}
+                onChange={(e) => updateTrade('businessNature', e.target.value)}
+                placeholder={isEn ? 'Proprietorship / Partnership' : 'যেমনঃ একক মালিকানা'}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>ব্যবসার ধরন</label>
+              <input
+                type="text"
+                value={fields.trade.businessType}
+                onChange={(e) => updateTrade('businessType', e.target.value)}
+                placeholder={isEn ? 'Grocery / Pharmacy' : 'যেমনঃ মুদি ও মনিহারী ব্যবসা'}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>অর্থ বছর</label>
+              <input
+                type="text"
+                value={fields.trade.financialYear}
+                onChange={(e) => updateTrade('financialYear', e.target.value, true)}
+                placeholder="২০২৬-২০২৭"
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>মোবাইল নং</label>
+              <input
+                type="tel"
+                value={fields.trade.mobile}
+                onChange={(e) => updateTrade('mobile', e.target.value, true)}
+                placeholder="০১৭০০-০০০০০০"
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>হোল্ডিং নম্বর</label>
+              <input
+                type="text"
+                value={fields.trade.holdingNo}
+                onChange={(e) => updateTrade('holdingNo', e.target.value, true)}
+                placeholder="যেমনঃ ১০৫"
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>রোড / বাজার</label>
+              <input
+                type="text"
+                value={fields.trade.roadNo}
+                onChange={(e) => updateTrade('roadNo', e.target.value)}
+                placeholder="যেমনঃ বাউসা মেইন রোড"
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>টিআইএন (TIN) নং (ঐচ্ছিক)</label>
+              <input
+                type="text"
+                value={fields.trade.tin}
+                onChange={(e) => updateTrade('tin', e.target.value, true)}
+                className={inputClass}
+              />
+            </div>
+            <div className="flex items-end">
+              <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer w-full justify-center">
+                <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                {fields.trade.photoDataUrl ? 'ছবি পরিবর্তন করুন' : 'স্বত্বাধিকারীর ছবি আপলোড'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleTradePhotoUpload}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* Fee / Tax Schedule */}
+          <div className="border-t border-teal-200 pt-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-700">ফি ও করের হিসাব (টাকা)</span>
+              <span className="text-xs font-bold text-teal-800">
+                সর্বমোটঃ {isEn ? totalTradeFee : toBengaliDigits(totalTradeFee)} টাকা
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {(
+                [
+                  ['newFee', 'নতুন ফি'],
+                  ['renewal', 'নবায়ন'],
+                  ['arrears', 'বকেয়া'],
+                  ['surcharge', 'সারচার্জ'],
+                  ['correctionFee', 'সংশোধন ফি'],
+                  ['signboard', 'সাইনবোর্ড'],
+                  ['professionTax', 'পেশা কর'],
+                  ['vat', 'ভ্যাট'],
+                ] as const
+              ).map(([k, lbl]) => (
+                <div key={k}>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">
+                    {lbl}
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={fields.trade.fees[k]}
+                    onChange={(e) => updateTradeFee(k, e.target.value)}
+                    className="studio-control w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        </fieldset>
+      )}
+
       {/* Step 2: Subject / Applicant Information */}
-      <fieldset className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3.5">
+      <fieldset className="rounded-xl border border-slate-200 bg-white p-4 space-y-3.5">
         <legend className="px-1.5 text-xs font-bold text-slate-700">
-          {templateId === 'warish' || templateId === 'death'
+          {templateId === 'warish' || templateId === 'death' || templateId === 'death-en'
             ? '২. সংশ্লিষ্ট / মৃত ব্যক্তির তথ্য'
+            : meta.hasTradeFields
+            ? '২. স্বত্বাধিকারী / মালিকের তথ্য'
             : '২. আবেদনকারীর তথ্য'}
         </legend>
 
@@ -295,10 +604,8 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
           <label htmlFor={`${baseId}-applicant`} className={labelClass}>
             {templateId === 'warish'
               ? 'সংশ্লিষ্ট / মৃত ব্যক্তির নাম'
-              : templateId === 'death'
+              : templateId === 'death' || templateId === 'death-en'
               ? 'মৃত ব্যক্তির নাম'
-              : templateId === 'same-person'
-              ? 'ব্যক্তির নাম (উভয়/একাধিক নাম সহ)'
               : 'পূর্ণ নাম'}{' '}
             <span className="text-rose-600" aria-hidden="true">*</span>
           </label>
@@ -311,11 +618,7 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
             autoComplete="name"
             value={fields.applicantName}
             onChange={(e) => updateField('applicantName', e.target.value)}
-            placeholder={
-              templateId === 'same-person'
-                ? 'যেমনঃ মোঃ সুকটা প্রামানিক ওরফে মোহাঃ আতাহার আলী'
-                : 'বাংলায় পূর্ণ নাম লিখুন'
-            }
+            placeholder={isEn ? 'Enter full name in English' : 'বাংলায় পূর্ণ নাম লিখুন'}
             className={inputClass}
           />
           <p className="field-error items-center gap-1 text-xs font-medium text-rose-600 mt-1">
@@ -324,69 +627,67 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
           </p>
         </div>
 
-        {/* Radio choice for relation prefix (2–5 options -> visible radios per Forms guide) */}
-        <fieldset className="space-y-1.5">
-          <legend className={labelClass}>সম্পর্কের পরিচয়</legend>
-          <div className="grid grid-cols-3 gap-2">
-            {RELATION_OPTIONS.map((opt) => {
-              const checked = fields.relationPrefix === opt.value;
-              const radioId = `${baseId}-rel-${opt.value}`;
-              return (
-                <label
-                  key={opt.value}
-                  htmlFor={radioId}
-                  className={`flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-semibold cursor-pointer transition min-h-[42px] ${
-                    checked
-                      ? 'border-emerald-600 bg-emerald-50 text-emerald-800 shadow-2xs'
-                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  <input
-                    id={radioId}
-                    type="radio"
-                    name="relationPrefix"
-                    value={opt.value}
-                    checked={checked}
-                    onChange={() => updateField('relationPrefix', opt.value)}
-                    className="accent-emerald-700 w-3.5 h-3.5"
-                  />
-                  <span>{opt.label}</span>
-                </label>
-              );
-            })}
+        {/* Radio choice for relation prefix */}
+        {!isEn && (
+          <fieldset className="space-y-1.5">
+            <legend className={labelClass}>সম্পর্কের পরিচয়</legend>
+            <div className="grid grid-cols-3 gap-2">
+              {RELATION_OPTIONS.map((opt) => {
+                const checked = fields.relationPrefix === opt.value;
+                const radioId = `${baseId}-rel-${opt.value}`;
+                return (
+                  <label
+                    key={opt.value}
+                    htmlFor={radioId}
+                    className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold cursor-pointer transition min-h-[40px] ${
+                      checked
+                        ? 'border-teal-600 bg-teal-50 text-teal-800 shadow-2xs'
+                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <input
+                      id={radioId}
+                      type="radio"
+                      name="relationPrefix"
+                      value={opt.value}
+                      checked={checked}
+                      onChange={() => updateField('relationPrefix', opt.value)}
+                      className="accent-teal-700 w-3.5 h-3.5"
+                    />
+                    <span>{opt.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
+
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+          <div>
+            <label htmlFor={`${baseId}-guardian`} className={labelClass}>
+              {isEn ? 'Father / Husband Name' : 'পিতা / স্বামীর নাম'}{' '}
+              <span className="text-rose-600" aria-hidden="true">*</span>
+            </label>
+            <input
+              id={`${baseId}-guardian`}
+              name="fatherOrHusbandName"
+              type="text"
+              required
+              enterKeyHint="next"
+              value={fields.fatherOrHusbandName}
+              onChange={(e) => updateField('fatherOrHusbandName', e.target.value)}
+              placeholder={isEn ? 'Father or husband name' : 'যেমনঃ মৃত আলী প্রামানিক'}
+              className={inputClass}
+            />
+            <p className="field-error items-center gap-1 text-xs font-medium text-rose-600 mt-1">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>পিতা/স্বামীর নাম লিখুন</span>
+            </p>
           </div>
-        </fieldset>
 
-        <div>
-          <label htmlFor={`${baseId}-guardian`} className={labelClass}>
-            {fields.relationPrefix === 'পিতাঃ'
-              ? 'পিতার নাম'
-              : fields.relationPrefix === 'স্বামীঃ'
-              ? 'স্বামীর নাম'
-              : 'পিতা / স্বামীর নাম'}{' '}
-            <span className="text-rose-600" aria-hidden="true">*</span>
-          </label>
-          <input
-            id={`${baseId}-guardian`}
-            name="fatherOrHusbandName"
-            type="text"
-            required
-            enterKeyHint="next"
-            value={fields.fatherOrHusbandName}
-            onChange={(e) => updateField('fatherOrHusbandName', e.target.value)}
-            placeholder="যেমনঃ মৃত আলী প্রামানিক"
-            className={inputClass}
-          />
-          <p className="field-error items-center gap-1 text-xs font-medium text-rose-600 mt-1">
-            <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>অনুগ্রহ করে পিতা/স্বামীর নাম লিখুন</span>
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label htmlFor={`${baseId}-mother`} className={labelClass}>
-              মাতার নাম
+              {isEn ? 'Mother Name' : 'মাতার নাম'}
             </label>
             <input
               id={`${baseId}-mother`}
@@ -395,160 +696,91 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
               enterKeyHint="next"
               value={fields.motherName}
               onChange={(e) => updateField('motherName', e.target.value)}
-              placeholder="মাতার নাম (না থাকলে ----)"
+              placeholder="----"
               className={inputClass}
             />
           </div>
-
-          {templateId !== 'warish' && templateId !== 'family' && (
-            <div>
-              <label htmlFor={`${baseId}-nid`} className={labelClass}>
-                এনআইডি / জন্ম সনদ নং (ঐচ্ছিক)
-              </label>
-              <input
-                id={`${baseId}-nid`}
-                name="nidOrBirthNo"
-                type="text"
-                inputMode="numeric"
-                enterKeyHint="next"
-                value={fields.nidOrBirthNo}
-                onChange={(e) => updateField('nidOrBirthNo', e.target.value, true)}
-                placeholder="যেমনঃ ১৯৯৪৮১১০৫..."
-                className={inputClass}
-              />
-            </div>
-          )}
         </div>
 
-        {/* Template-specific extra fields */}
-        {(templateId === 'citizenship' || templateId === 'unmarried') && (
+        {/* Declarative Template-Specific Extra Fields */}
+        {meta.extraFields.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-100">
+            {meta.extraFields.map((spec) => {
+              const fieldKey = spec.key as ExtraFieldKey;
+              const fieldId = `${baseId}-extra-${fieldKey}`;
+              const val = String(fields[fieldKey] ?? '');
+              return (
+                <div
+                  key={fieldKey}
+                  className={spec.multiline ? 'sm:col-span-2' : ''}
+                >
+                  <label htmlFor={fieldId} className={labelClass}>
+                    {spec.label}{' '}
+                    {spec.required && (
+                      <span className="text-rose-600" aria-hidden="true">*</span>
+                    )}
+                  </label>
+                  {spec.multiline ? (
+                    <textarea
+                      id={fieldId}
+                      rows={3}
+                      required={spec.required}
+                      value={val}
+                      onChange={(e) => updateField(fieldKey, e.target.value)}
+                      placeholder={spec.placeholder}
+                      className={inputClass}
+                    />
+                  ) : (
+                    <input
+                      id={fieldId}
+                      type="text"
+                      required={spec.required}
+                      inputMode={spec.numeric ? 'numeric' : 'text'}
+                      value={val}
+                      onChange={(e) =>
+                        updateField(fieldKey, e.target.value, Boolean(spec.numeric))
+                      }
+                      placeholder={spec.placeholder}
+                      className={inputClass}
+                    />
+                  )}
+                  {spec.required && (
+                    <p className="field-error items-center gap-1 text-xs font-medium text-rose-600 mt-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>অনুগ্রহ করে {spec.label} লিখুন</span>
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {meta.hasTradeFields && (
           <div>
-            <label htmlFor={`${baseId}-dob`} className={labelClass}>
-              জন্ম তারিখ (ঐচ্ছিক)
-            </label>
+            <label className={labelClass}>এনআইডি / জন্ম নিবন্ধন নং</label>
             <input
-              id={`${baseId}-dob`}
-              name="dob"
               type="text"
               inputMode="numeric"
-              enterKeyHint="next"
-              value={fields.dob}
-              onChange={(e) => updateField('dob', e.target.value, true)}
-              placeholder="যেমনঃ ১৫-০৫-১৯৯৪"
+              value={fields.nidOrBirthNo}
+              onChange={(e) => updateField('nidOrBirthNo', e.target.value, true)}
               className={inputClass}
             />
-          </div>
-        )}
-
-        {templateId === 'death' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor={`${baseId}-death-date`} className={labelClass}>
-                মৃত্যুর তারিখ <span className="text-rose-600" aria-hidden="true">*</span>
-              </label>
-              <input
-                id={`${baseId}-death-date`}
-                name="deathDate"
-                type="text"
-                required
-                inputMode="numeric"
-                enterKeyHint="next"
-                value={fields.deathDate}
-                onChange={(e) => updateField('deathDate', e.target.value, true)}
-                placeholder="যেমনঃ ১০-০৮-২০২৬"
-                className={inputClass}
-              />
-              <p className="field-error items-center gap-1 text-xs font-medium text-rose-600 mt-1">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>মৃত্যুর তারিখ লিখুন</span>
-              </p>
-            </div>
-            <div>
-              <label htmlFor={`${baseId}-death-cause`} className={labelClass}>
-                মৃত্যুর কারণ (ঐচ্ছিক)
-              </label>
-              <input
-                id={`${baseId}-death-cause`}
-                name="deathCause"
-                type="text"
-                enterKeyHint="next"
-                value={fields.deathCause}
-                onChange={(e) => updateField('deathCause', e.target.value)}
-                placeholder="যেমনঃ বার্ধক্যজনিত স্বাভাবিক মৃত্যু"
-                className={inputClass}
-              />
-            </div>
-          </div>
-        )}
-
-        {templateId === 'income' && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label htmlFor={`${baseId}-occupation`} className={labelClass}>
-                পেশা <span className="text-rose-600" aria-hidden="true">*</span>
-              </label>
-              <input
-                id={`${baseId}-occupation`}
-                name="occupation"
-                type="text"
-                required
-                enterKeyHint="next"
-                value={fields.occupation}
-                onChange={(e) => updateField('occupation', e.target.value)}
-                placeholder="যেমনঃ কৃষি"
-                className={inputClass}
-              />
-              <p className="field-error items-center gap-1 text-xs font-medium text-rose-600 mt-1">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>পেশা লিখুন</span>
-              </p>
-            </div>
-            <div>
-              <label htmlFor={`${baseId}-monthly`} className={labelClass}>
-                মাসিক আয় (টাকা)
-              </label>
-              <input
-                id={`${baseId}-monthly`}
-                name="monthlyIncome"
-                type="text"
-                inputMode="numeric"
-                enterKeyHint="next"
-                value={fields.monthlyIncome}
-                onChange={(e) => updateField('monthlyIncome', e.target.value, true)}
-                placeholder="যেমনঃ ১৫,০০০"
-                className={inputClass}
-              />
-            </div>
-            <div>
-              <label htmlFor={`${baseId}-annual`} className={labelClass}>
-                বার্ষিক আয় (টাকা)
-              </label>
-              <input
-                id={`${baseId}-annual`}
-                name="annualIncome"
-                type="text"
-                inputMode="numeric"
-                enterKeyHint="next"
-                value={fields.annualIncome}
-                onChange={(e) => updateField('annualIncome', e.target.value, true)}
-                placeholder="যেমনঃ ১,৮০,০০০"
-                className={inputClass}
-              />
-            </div>
           </div>
         )}
       </fieldset>
 
       {/* Step 3: Address */}
-      <fieldset className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+      <fieldset className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
         <legend className="px-1.5 text-xs font-bold text-slate-700">
-          ৩. স্থায়ী ঠিকানা
+          ৩. {isEn ? 'Permanent Address' : 'স্থায়ী ঠিকানা'}
         </legend>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="sm:col-span-2">
             <label htmlFor={`${baseId}-village`} className={labelClass}>
-              গ্রাম / বাড়ী <span className="text-rose-600" aria-hidden="true">*</span>
+              {isEn ? 'Village' : 'গ্রাম / বাড়ী'}{' '}
+              <span className="text-rose-600" aria-hidden="true">*</span>
             </label>
             <input
               id={`${baseId}-village`}
@@ -558,7 +790,7 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
               enterKeyHint="next"
               value={fields.village}
               onChange={(e) => updateField('village', e.target.value)}
-              placeholder="যেমনঃ চকবাউসা"
+              placeholder={isEn ? 'Village name' : 'যেমনঃ চকবাউসা'}
               className={inputClass}
             />
             <p className="field-error items-center gap-1 text-xs font-medium text-rose-600 mt-1">
@@ -568,7 +800,8 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
           </div>
           <div>
             <label htmlFor={`${baseId}-ward`} className={labelClass}>
-              ওয়ার্ড নম্বর <span className="text-rose-600" aria-hidden="true">*</span>
+              {isEn ? 'Ward No' : 'ওয়ার্ড নম্বর'}{' '}
+              <span className="text-rose-600" aria-hidden="true">*</span>
             </label>
             <input
               id={`${baseId}-ward`}
@@ -580,7 +813,7 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
               enterKeyHint="next"
               value={fields.wardNo}
               onChange={(e) => updateField('wardNo', e.target.value, true)}
-              placeholder="যেমনঃ ০৬"
+              placeholder={isEn ? '06' : 'যেমনঃ ০৬'}
               className={inputClass}
             />
             <p className="field-error items-center gap-1 text-xs font-medium text-rose-600 mt-1">
@@ -598,7 +831,7 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
 
       {/* Step 4: Dynamic Heir / Family Rows */}
       {meta.hasRowsTable && (
-        <fieldset className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+        <fieldset className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
           <legend className="px-1.5 text-xs font-bold text-slate-700">
             ৪. {meta.tableHeading} ({toBengaliDigits(fields.rows.length)} জন)
           </legend>
@@ -610,10 +843,10 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
             <button
               type="button"
               onClick={addRow}
-              className="inline-flex items-center gap-1 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 transition cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#1abc9c] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#16a085] transition cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              {templateId === 'warish' ? 'ওয়ারিশ যোগ করুন' : 'সদস্য যোগ করুন'}
+              আরোও যোগ করুন
             </button>
           </div>
 
@@ -630,7 +863,7 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
                 className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center rounded-lg bg-white border border-slate-200 px-2 py-0.5 text-xs font-bold text-slate-700">
+                  <span className="inline-flex items-center rounded-md bg-white border border-slate-200 px-2 py-0.5 text-xs font-bold text-slate-700">
                     ক্রমিক: {toBengaliDigits(idx + 1)}
                   </span>
                   <div className="flex items-center gap-1">
@@ -666,64 +899,40 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label htmlFor={`${baseId}-row-name-${row.id}`} className="visually-hidden">
-                      সদস্য {toBengaliDigits(idx + 1)} এর নাম
-                    </label>
-                    <input
-                      id={`${baseId}-row-name-${row.id}`}
-                      type="text"
-                      value={row.name}
-                      onChange={(e) => updateRow(row.id, 'name', e.target.value)}
-                      placeholder="নাম *"
-                      className={inputClass}
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor={`${baseId}-row-rel-${row.id}`} className="visually-hidden">
-                      সদস্য {toBengaliDigits(idx + 1)} এর সম্পর্ক
-                    </label>
-                    <input
-                      id={`${baseId}-row-rel-${row.id}`}
-                      type="text"
-                      list={relationListId}
-                      value={row.relation}
-                      onChange={(e) => updateRow(row.id, 'relation', e.target.value)}
-                      placeholder="সম্পর্ক (যেমনঃ স্ত্রী, পুত্র, কন্যা)"
-                      className={inputClass}
-                    />
-                  </div>
+                  <input
+                    type="text"
+                    value={row.name}
+                    onChange={(e) => updateRow(row.id, 'name', e.target.value)}
+                    placeholder="নাম *"
+                    className={inputClass}
+                  />
+                  <input
+                    type="text"
+                    list={relationListId}
+                    value={row.relation}
+                    onChange={(e) => updateRow(row.id, 'relation', e.target.value)}
+                    placeholder="সম্পর্ক (যেমনঃ স্ত্রী, পুত্র, কন্যা)"
+                    className={inputClass}
+                  />
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label htmlFor={`${baseId}-row-dob-${row.id}`} className="visually-hidden">
-                      জন্ম তারিখ (ঐচ্ছিক)
-                    </label>
-                    <input
-                      id={`${baseId}-row-dob-${row.id}`}
-                      type="text"
-                      inputMode="numeric"
-                      value={row.dob}
-                      onChange={(e) => updateRow(row.id, 'dob', e.target.value, true)}
-                      placeholder="জন্ম তারিখ (ঐচ্ছিক)"
-                      className={inputClass}
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor={`${baseId}-row-age-${row.id}`} className="visually-hidden">
-                      বয়স (ঐচ্ছিক)
-                    </label>
-                    <input
-                      id={`${baseId}-row-age-${row.id}`}
-                      type="text"
-                      inputMode="numeric"
-                      value={row.age}
-                      onChange={(e) => updateRow(row.id, 'age', e.target.value, true)}
-                      placeholder="বয়স (ঐচ্ছিক)"
-                      className={inputClass}
-                    />
-                  </div>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={row.dob}
+                    onChange={(e) => updateRow(row.id, 'dob', e.target.value, true)}
+                    placeholder="জন্ম তারিখ (ঐচ্ছিক)"
+                    className={inputClass}
+                  />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={row.age}
+                    onChange={(e) => updateRow(row.id, 'age', e.target.value, true)}
+                    placeholder="বয়স (ঐচ্ছিক)"
+                    className={inputClass}
+                  />
                 </div>
               </div>
             ))}
@@ -731,8 +940,8 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
         </fieldset>
       )}
 
-      {/* Animated Native <details> Disclosure for Secondary Options */}
-      <details className="modern-details border border-slate-200 rounded-2xl bg-white overflow-hidden">
+      {/* Animated Native <details> Disclosure */}
+      <details className="modern-details border border-slate-200 rounded-xl bg-white overflow-hidden">
         <summary className="flex items-center gap-2 px-4 py-3 bg-slate-50/90 text-xs font-bold text-slate-700 hover:bg-slate-100 transition">
           <ChevronDown className="w-4 h-4 text-slate-500 disclosure-chevron shrink-0" aria-hidden="true" />
           <span>অতিরিক্ত মন্তব্য ও কার্যালয় পরিবর্তন (ঐচ্ছিক)</span>
@@ -749,7 +958,7 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
               value={fields.customNote}
               onChange={(e) => updateField('customNote', e.target.value)}
               placeholder="সনদে অতিরিক্ত কোনো তথ্য বা মন্তব্য যোগ করতে চাইলে লিখুন..."
-              className="studio-control w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
+              className={inputClass}
             />
           </div>
 
@@ -758,13 +967,10 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
               শুধু এই সনদের জন্য কার্যালয় বা স্বাক্ষরকারী পরিবর্তন (খালি রাখলে ডিফল্ট{' '}
               <span className="font-semibold text-slate-700">{settings.unionName}</span> ব্যবহৃত হবে):
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
               <div>
-                <label htmlFor={`${baseId}-ov-union`} className={labelClass}>
-                  ইউনিয়ন পরিষদ
-                </label>
+                <label className={labelClass}>ইউনিয়ন পরিষদ</label>
                 <input
-                  id={`${baseId}-ov-union`}
                   type="text"
                   value={fields.unionNameOverride}
                   onChange={(e) => updateField('unionNameOverride', e.target.value)}
@@ -773,11 +979,8 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
                 />
               </div>
               <div>
-                <label htmlFor={`${baseId}-ov-post`} className={labelClass}>
-                  ডাকঘর / ইউনিয়ন কোড
-                </label>
+                <label className={labelClass}>ডাকঘর / ইউনিয়ন কোড</label>
                 <input
-                  id={`${baseId}-ov-post`}
                   type="text"
                   value={fields.postOfficeOverride}
                   onChange={(e) => updateField('postOfficeOverride', e.target.value, true)}
@@ -786,11 +989,8 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
                 />
               </div>
               <div>
-                <label htmlFor={`${baseId}-ov-upazila`} className={labelClass}>
-                  উপজেলা / থানা
-                </label>
+                <label className={labelClass}>উপজেলা / থানা</label>
                 <input
-                  id={`${baseId}-ov-upazila`}
                   type="text"
                   value={fields.upazilaOverride}
                   onChange={(e) => updateField('upazilaOverride', e.target.value)}
@@ -799,11 +999,8 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
                 />
               </div>
               <div>
-                <label htmlFor={`${baseId}-ov-district`} className={labelClass}>
-                  জেলা
-                </label>
+                <label className={labelClass}>জেলা</label>
                 <input
-                  id={`${baseId}-ov-district`}
                   type="text"
                   value={fields.districtOverride}
                   onChange={(e) => updateField('districtOverride', e.target.value)}
@@ -812,11 +1009,8 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
                 />
               </div>
               <div>
-                <label htmlFor={`${baseId}-ov-sig-name`} className={labelClass}>
-                  স্বাক্ষরকারীর নাম
-                </label>
+                <label className={labelClass}>স্বাক্ষরকারীর নাম</label>
                 <input
-                  id={`${baseId}-ov-sig-name`}
                   type="text"
                   value={fields.signatoryNameOverride}
                   onChange={(e) => updateField('signatoryNameOverride', e.target.value)}
@@ -825,11 +1019,8 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
                 />
               </div>
               <div>
-                <label htmlFor={`${baseId}-ov-sig-title`} className={labelClass}>
-                  পদবী
-                </label>
+                <label className={labelClass}>পদবী</label>
                 <input
-                  id={`${baseId}-ov-sig-title`}
                   type="text"
                   value={fields.signatoryTitleOverride}
                   onChange={(e) => updateField('signatoryTitleOverride', e.target.value)}
@@ -843,21 +1034,21 @@ export const CertificateForm: React.FC<CertificateFormProps> = ({
       </details>
 
       {/* Sticky Save & Print Section (sm+) */}
-      <div className="hidden sm:flex sticky bottom-0 z-20 -mx-3.5 sm:-mx-5 -mb-3.5 sm:-mb-5 mt-2 px-4 sm:px-5 py-3 items-center justify-end gap-2.5 bg-white/95 backdrop-blur-xs border-t border-slate-200 lg:rounded-b-2xl shadow-[0_-4px_14px_-6px_rgba(15,23,42,0.12)]">
+      <div className="hidden sm:flex sticky bottom-0 z-20 -mx-3.5 sm:-mx-5 -mb-3.5 sm:-mb-5 mt-2 px-4 sm:px-5 py-3 items-center justify-end gap-2.5 bg-white/95 backdrop-blur-xs border-t border-slate-200 lg:rounded-b-xl shadow-[0_-4px_14px_-6px_rgba(15,23,42,0.12)]">
         <button
           type="button"
           onClick={onSave}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-600 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[#1abc9c] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#16a085] shadow-xs transition cursor-pointer"
         >
           <Save className="w-4 h-4" aria-hidden="true" />
-          তালিকায় সংরক্ষণ করুন
+          সংরক্ষণ করুন
         </button>
         <button
           type="submit"
-          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 shadow-xs transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[#00acc1] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#008fa1] shadow-xs transition cursor-pointer"
         >
           <Printer className="w-4 h-4" aria-hidden="true" />
-          প্রিন্ট / পিডিএফ তৈরি করুন
+          প্রিন্ট / পিডিএফ
         </button>
       </div>
     </form>

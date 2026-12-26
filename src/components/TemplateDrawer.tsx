@@ -1,49 +1,47 @@
-import React, { useCallback, useEffect, useId, useRef } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  Award,
   Check,
   FileText,
+  FolderKanban,
   Home,
+  LayoutDashboard,
+  Search,
+  Settings,
   ShieldCheck,
-  User,
-  UserCheck,
-  Users,
-  Wallet,
   X,
 } from 'lucide-react';
-import { CERTIFICATE_TEMPLATES } from '../data/templates';
+import govtSealUrl from '../../asset/Government_Seal_of_Bangladesh.svg';
+import { CERTIFICATE_TEMPLATES, TEMPLATE_CATEGORIES } from '../data/templates';
 import type { OfficeSettings, TemplateId } from '../types/certificate';
 import { toBengaliDigits } from '../utils/bengali';
 import { attachLightDismissFallback, closeDialogSmoothly } from '../utils/dialog';
 
+export type AppView = 'dashboard' | 'editor' | 'list' | 'verify' | 'profile' | 'print-sheet';
+
 interface TemplateDrawerProps {
   drawerId: string;
   isOpen: boolean;
+  activeView: AppView;
   activeTemplate: TemplateId;
   settings: OfficeSettings;
+  historyCount: number;
+  onNavigate: (view: AppView) => void;
   onSelectTemplate: (id: TemplateId) => void;
   onClose: () => void;
 }
 
-const TEMPLATE_ICONS: Record<TemplateId, React.ComponentType<{ className?: string }>> = {
-  warish: Users,
-  'same-person': UserCheck,
-  citizenship: ShieldCheck,
-  character: Award,
-  death: FileText,
-  unmarried: User,
-  income: Wallet,
-  family: Home,
-};
-
 export const TemplateDrawer: React.FC<TemplateDrawerProps> = ({
   drawerId,
   isOpen,
+  activeView,
   activeTemplate,
   settings,
+  historyCount,
+  onNavigate,
   onSelectTemplate,
   onClose,
 }) => {
+  const [search, setSearch] = useState('');
   const drawerRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -59,7 +57,6 @@ export const TemplateDrawer: React.FC<TemplateDrawerProps> = ({
   useEffect(() => {
     const dialog = drawerRef.current;
     if (!dialog) return;
-
     if (isOpen && !dialog.open) {
       dialog.showModal();
     } else if (!isOpen && dialog.open) {
@@ -94,8 +91,21 @@ export const TemplateDrawer: React.FC<TemplateDrawerProps> = ({
     };
   }, [onClose]);
 
-  const tableTemplates = CERTIFICATE_TEMPLATES.filter((t) => t.style === 'classic-table');
-  const dottedTemplates = CERTIFICATE_TEMPLATES.filter((t) => t.style === 'purple-dotted');
+  const filteredTemplates = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return CERTIFICATE_TEMPLATES;
+    return CERTIFICATE_TEMPLATES.filter(
+      (t) =>
+        t.title.toLowerCase().includes(q) ||
+        t.shortTitle.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q)
+    );
+  }, [search]);
+
+  const handleNav = (view: AppView) => {
+    onNavigate(view);
+    requestClose();
+  };
 
   const handlePick = (id: TemplateId) => {
     onSelectTemplate(id);
@@ -111,21 +121,23 @@ export const TemplateDrawer: React.FC<TemplateDrawerProps> = ({
       className="Drawer no-print"
     >
       <nav
-        aria-label="আবেদন ও সনদ টেমপ্লেট তালিকা"
+        aria-label="প্রধান মেনু ও সনদ তালিকা"
         className="h-full w-full grid grid-rows-[auto_1fr_auto] bg-white text-slate-900 shadow-2xl border-r border-slate-200 overflow-hidden"
       >
-        {/* Drawer Header */}
-        <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b border-slate-200 bg-slate-50">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b border-slate-200 bg-[#38414a] text-white">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 shrink-0 rounded-xl bg-emerald-700 text-white flex items-center justify-center shadow-xs">
-              <FileText className="w-4 h-4" aria-hidden="true" />
-            </div>
+            <img
+              src={govtSealUrl}
+              alt=""
+              className="w-8 h-8 rounded-full bg-white p-0.5 object-contain shrink-0"
+            />
             <div className="min-w-0">
-              <h1 id={titleId} className="text-sm font-bold text-slate-900 truncate">
-                আবেদন ও সনদসমূহ
+              <h1 id={titleId} className="text-sm font-bold truncate">
+                {settings.unionName}
               </h1>
-              <p className="text-[11px] text-slate-500 truncate">
-                মোট {toBengaliDigits(CERTIFICATE_TEMPLATES.length)}টি টেমপ্লেট
+              <p className="text-[11px] text-slate-300 truncate">
+                {settings.upazila}, {settings.district}
               </p>
             </div>
           </div>
@@ -133,134 +145,103 @@ export const TemplateDrawer: React.FC<TemplateDrawerProps> = ({
             type="button"
             autoFocus
             onClick={requestClose}
-            className="rounded-xl p-2 text-slate-600 hover:bg-slate-200 hover:text-slate-900 transition cursor-pointer"
-            aria-label="স্লাইডবার বন্ধ করুন"
+            className="rounded-lg p-1.5 text-slate-200 hover:bg-white/10 transition cursor-pointer"
+            aria-label="মেনু বন্ধ করুন"
           >
-            <X className="w-5 h-5" aria-hidden="true" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Template Groups */}
-        <div className="p-3.5 space-y-5 overflow-y-auto">
-          <div className="space-y-2">
-            <div className="px-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              টেবিল ভিত্তিক সনদ (ক্লাসিক)
-            </div>
-            <div className="space-y-1.5">
-              {tableTemplates.map((tpl) => {
-                const active = tpl.id === activeTemplate;
-                const Icon = TEMPLATE_ICONS[tpl.id];
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() => handlePick(tpl.id)}
-                    className={`w-full text-left flex items-start gap-3 rounded-2xl border p-3 transition cursor-pointer ${
-                      active
-                        ? 'border-emerald-600 bg-emerald-50/90 shadow-2xs'
-                        : 'border-slate-200 bg-white hover:border-emerald-300 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div
-                      className={`mt-0.5 w-8 h-8 shrink-0 rounded-xl flex items-center justify-center ${
-                        active
-                          ? 'bg-emerald-700 text-white'
-                          : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`text-xs font-bold leading-snug ${
-                            active ? 'text-emerald-900' : 'text-slate-900'
-                          }`}
-                        >
-                          {tpl.title}
-                        </span>
-                        {active && (
-                          <Check
-                            className="w-4 h-4 text-emerald-700 shrink-0"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-2 leading-relaxed">
-                        {tpl.description}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+        {/* Scrollable Nav + Templates */}
+        <div className="p-3 space-y-4 overflow-y-auto">
+          {/* Primary Nav */}
+          <div className="space-y-1">
+            {[
+              { view: 'dashboard' as AppView, label: 'ড্যাশবোর্ড', icon: LayoutDashboard },
+              {
+                view: 'list' as AppView,
+                label: `সকল সনদের তালিকা (${toBengaliDigits(historyCount)})`,
+                icon: FolderKanban,
+              },
+              { view: 'verify' as AppView, label: 'সনদ যাচাই (Verify)', icon: ShieldCheck },
+              { view: 'profile' as AppView, label: 'কার্যালয় প্রোফাইল ও সেটিংস', icon: Settings },
+            ].map((item) => {
+              const active = activeView === item.view;
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.view}
+                  type="button"
+                  onClick={() => handleNav(item.view)}
+                  className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-bold transition cursor-pointer ${
+                    active
+                      ? 'bg-[#e6faf5] text-[#0d9488]'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="space-y-2">
-            <div className="px-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              প্রত্যয়ন ও সাধারণ সনদ (রঙিন ফ্রেম)
+          <div className="border-t border-slate-200 pt-3 space-y-2.5">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="ফর্ম / সনদ খুঁজুন..."
+                className="w-full rounded-lg border border-slate-300 pl-8 pr-2.5 py-1.5 text-xs focus:border-teal-600 focus:outline-none"
+              />
             </div>
-            <div className="space-y-1.5">
-              {dottedTemplates.map((tpl) => {
-                const active = tpl.id === activeTemplate;
-                const Icon = TEMPLATE_ICONS[tpl.id];
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() => handlePick(tpl.id)}
-                    className={`w-full text-left flex items-start gap-3 rounded-2xl border p-3 transition cursor-pointer ${
-                      active
-                        ? 'border-emerald-600 bg-emerald-50/90 shadow-2xs'
-                        : 'border-slate-200 bg-white hover:border-emerald-300 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div
-                      className={`mt-0.5 w-8 h-8 shrink-0 rounded-xl flex items-center justify-center ${
-                        active
-                          ? 'bg-emerald-700 text-white'
-                          : 'bg-purple-50 text-purple-700'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`text-xs font-bold leading-snug ${
-                            active ? 'text-emerald-900' : 'text-slate-900'
+
+            {TEMPLATE_CATEGORIES.map((cat) => {
+              const items = filteredTemplates.filter((t) => t.category === cat.id);
+              if (items.length === 0) return null;
+              return (
+                <div key={cat.id} className="space-y-1">
+                  <div className="px-1.5 text-[11px] font-bold text-slate-500">
+                    {cat.title} ({toBengaliDigits(items.length)})
+                  </div>
+                  <div className="space-y-1">
+                    {items.map((tpl) => {
+                      const active = activeView === 'editor' && tpl.id === activeTemplate;
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          onClick={() => handlePick(tpl.id)}
+                          className={`w-full text-left flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold transition cursor-pointer ${
+                            active
+                              ? 'bg-[#e6faf5] text-[#0d9488]'
+                              : 'text-slate-700 hover:bg-slate-100'
                           }`}
                         >
-                          {tpl.title}
-                        </span>
-                        {active && (
-                          <Check
-                            className="w-4 h-4 text-emerald-700 shrink-0"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-2 leading-relaxed">
-                        {tpl.description}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                          <span className="inline-flex items-center gap-2 min-w-0">
+                            <FileText className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                            <span className="truncate">{tpl.shortTitle}</span>
+                          </span>
+                          {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        {/* Drawer Footer */}
-        <div className="px-4 py-3 border-t border-slate-200 bg-slate-50 text-[11px] text-slate-500">
-          <div className="font-semibold text-slate-700 truncate">
-            {settings.unionName}
-          </div>
-          <div className="mt-0.5">
-            বাইরে ক্লিক করলে বা Esc চাপলে স্লাইডবার বন্ধ হবে
-          </div>
+        {/* Footer */}
+        <div className="px-4 py-2.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-[11px] text-slate-500">
+          <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+            <Home className="w-3.5 h-3.5" />
+            মোট {toBengaliDigits(CERTIFICATE_TEMPLATES.length)}টি ফর্ম
+          </span>
+          <span>Esc দিয়ে বন্ধ</span>
         </div>
       </nav>
     </dialog>

@@ -128,27 +128,76 @@ const InlineEdit: React.FC<InlineEditProps> = ({
     return <span className={className}>{value || fallback}</span>;
   }
 
+  const hasValue = value.length > 0;
+
   return (
-    <span
-      className={`direct-field inline-grid items-baseline align-baseline px-1 ${minWidthClass} ${className}`}
-    >
+    <>
       <span
-        className="col-start-1 row-start-1 invisible whitespace-pre px-0.5"
-        aria-hidden="true"
+        className={`direct-field no-print inline-grid items-baseline align-baseline ${
+          hasValue ? 'px-0.5' : `px-1 ${minWidthClass}`
+        } ${className}`}
       >
-        {value || placeholder || fallback}
+        <span
+          className="col-start-1 row-start-1 invisible whitespace-pre"
+          aria-hidden="true"
+        >
+          {value || placeholder || fallback}
+        </span>
+        <input
+          type="text"
+          size={1}
+          aria-label={ariaLabel || placeholder}
+          value={value}
+          onChange={(e) =>
+            onCommit(numeric && !isEn ? toBengaliDigits(e.target.value) : e.target.value)
+          }
+          placeholder={placeholder}
+          className="col-start-1 row-start-1 w-full min-w-0 bg-transparent outline-none text-inherit font-inherit placeholder:text-slate-400/90"
+        />
       </span>
+      <span className={`hidden print:inline ${className}`}>{value || fallback}</span>
+    </>
+  );
+};
+
+interface CellEditProps {
+  value: string;
+  placeholder?: string;
+  fallback?: string;
+  ariaLabel?: string;
+  className?: string;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode'];
+  editable: boolean;
+  onChange: (raw: string) => void;
+}
+
+const CellEdit: React.FC<CellEditProps> = ({
+  value,
+  placeholder,
+  fallback = '\u00A0',
+  ariaLabel,
+  className = '',
+  inputMode,
+  editable,
+  onChange,
+}) => {
+  if (!editable) {
+    return <>{value || fallback}</>;
+  }
+  return (
+    <>
       <input
         type="text"
+        size={1}
+        inputMode={inputMode}
         aria-label={ariaLabel || placeholder}
         value={value}
-        onChange={(e) =>
-          onCommit(numeric && !isEn ? toBengaliDigits(e.target.value) : e.target.value)
-        }
+        onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="col-start-1 row-start-1 w-full bg-transparent outline-none text-inherit font-inherit placeholder:text-slate-400/90"
+        className={`no-print direct-cell-input ${className}`}
       />
-    </span>
+      <span className="hidden print:inline">{value || fallback}</span>
+    </>
   );
 };
 
@@ -187,60 +236,46 @@ const DottedRow: React.FC<DottedRowProps> = ({
     {secondaryLabel ? (
       <div className="flex-1 flex items-baseline gap-4 min-w-0">
         <div className="flex-1 dotted-underline pb-0.5 font-semibold text-neutral-900 min-h-[24px] px-1">
-          {editable && onCommit ? (
-            <input
-              type="text"
-              aria-label={typeof label === 'string' ? label : 'মান'}
-              value={value}
-              onChange={(e) =>
-                onCommit(numeric && !isEn ? toBengaliDigits(e.target.value) : e.target.value)
-              }
-              placeholder={placeholder}
-              className="direct-cell-input font-semibold placeholder:text-slate-400/80 placeholder:font-normal"
-            />
-          ) : (
-            value || '\u00A0'
-          )}
+          <CellEdit
+            ariaLabel={typeof label === 'string' ? label : 'মান'}
+            value={value}
+            placeholder={placeholder}
+            className="font-semibold placeholder:text-slate-400/80 placeholder:font-normal"
+            editable={Boolean(editable && onCommit)}
+            onChange={(raw) =>
+              onCommit?.(numeric && !isEn ? toBengaliDigits(raw) : raw)
+            }
+          />
         </div>
         <div className="shrink-0 font-semibold text-neutral-900">{secondaryLabel}</div>
         <div className="shrink-0 font-semibold">:</div>
         <div className="w-[115px] shrink-0 dotted-underline pb-0.5 font-semibold text-neutral-900 min-h-[24px] px-1">
-          {editable && onSecondaryCommit ? (
-            <input
-              type="text"
-              aria-label={secondaryLabel}
-              value={secondaryValue ?? ''}
-              onChange={(e) =>
-                onSecondaryCommit(
-                  secondaryNumeric && !isEn
-                    ? toBengaliDigits(e.target.value)
-                    : e.target.value
-                )
-              }
-              placeholder={secondaryPlaceholder}
-              className="direct-cell-input font-semibold placeholder:text-slate-400/80 placeholder:font-normal"
-            />
-          ) : (
-            secondaryValue || '\u00A0'
-          )}
+          <CellEdit
+            ariaLabel={secondaryLabel}
+            value={secondaryValue ?? ''}
+            placeholder={secondaryPlaceholder}
+            className="font-semibold placeholder:text-slate-400/80 placeholder:font-normal"
+            editable={Boolean(editable && onSecondaryCommit)}
+            onChange={(raw) =>
+              onSecondaryCommit?.(
+                secondaryNumeric && !isEn ? toBengaliDigits(raw) : raw
+              )
+            }
+          />
         </div>
       </div>
     ) : (
       <div className="flex-1 dotted-underline pb-0.5 font-semibold text-neutral-900 min-h-[24px] px-1">
-        {editable && onCommit ? (
-          <input
-            type="text"
-            aria-label={typeof label === 'string' ? label : 'মান'}
-            value={value}
-            onChange={(e) =>
-              onCommit(numeric && !isEn ? toBengaliDigits(e.target.value) : e.target.value)
-            }
-            placeholder={placeholder}
-            className="direct-cell-input font-semibold placeholder:text-slate-400/80 placeholder:font-normal"
-          />
-        ) : (
-          value || '\u00A0'
-        )}
+        <CellEdit
+          ariaLabel={typeof label === 'string' ? label : 'মান'}
+          value={value}
+          placeholder={placeholder}
+          className="font-semibold placeholder:text-slate-400/80 placeholder:font-normal"
+          editable={Boolean(editable && onCommit)}
+          onChange={(raw) =>
+            onCommit?.(numeric && !isEn ? toBengaliDigits(raw) : raw)
+          }
+        />
       </div>
     )}
   </div>
@@ -573,43 +608,34 @@ const ClassicTableCertificate: React.FC<{
                     {toBengaliDigits(idx + 1)}
                   </td>
                   <td className="border border-neutral-800 px-2 py-1 text-center font-medium">
-                    {ctx.editable ? (
-                      <input
-                        type="text"
-                        value={row.name}
-                        onChange={(e) => updateRow(row.id, 'name', e.target.value)}
-                        placeholder="নাম লিখুন"
-                        className="direct-cell-input text-center font-medium placeholder:text-slate-400"
-                      />
-                    ) : (
-                      row.name || '\u00A0'
-                    )}
+                    <CellEdit
+                      ariaLabel={`নাম ${idx + 1}`}
+                      value={row.name}
+                      placeholder="নাম লিখুন"
+                      className="text-center font-medium placeholder:text-slate-400"
+                      editable={ctx.editable}
+                      onChange={(raw) => updateRow(row.id, 'name', raw)}
+                    />
                   </td>
                   <td className="border border-neutral-800 px-2 py-1 text-center">
-                    {ctx.editable ? (
-                      <input
-                        type="text"
-                        value={row.dob}
-                        onChange={(e) => updateRow(row.id, 'dob', e.target.value, true)}
-                        placeholder="দিন-মাস-বছর"
-                        className="direct-cell-input text-center placeholder:text-slate-400"
-                      />
-                    ) : (
-                      row.dob || '\u00A0'
-                    )}
+                    <CellEdit
+                      ariaLabel={`জন্ম তারিখ ${idx + 1}`}
+                      value={row.dob}
+                      placeholder="দিন-মাস-বছর"
+                      className="text-center placeholder:text-slate-400"
+                      editable={ctx.editable}
+                      onChange={(raw) => updateRow(row.id, 'dob', raw, true)}
+                    />
                   </td>
                   <td className="border border-neutral-800 px-2 py-1 text-center">
-                    {ctx.editable ? (
-                      <input
-                        type="text"
-                        value={row.relation}
-                        onChange={(e) => updateRow(row.id, 'relation', e.target.value)}
-                        placeholder="সম্পর্ক"
-                        className="direct-cell-input text-center placeholder:text-slate-400"
-                      />
-                    ) : (
-                      row.relation || '\u00A0'
-                    )}
+                    <CellEdit
+                      ariaLabel={`সম্পর্ক ${idx + 1}`}
+                      value={row.relation}
+                      placeholder="সম্পর্ক"
+                      className="text-center placeholder:text-slate-400"
+                      editable={ctx.editable}
+                      onChange={(raw) => updateRow(row.id, 'relation', raw)}
+                    />
                   </td>
                   {ctx.editable && (
                     <td className="no-print border border-neutral-800 px-1 py-1 text-center">
@@ -820,21 +846,24 @@ const ClassicTableCertificate: React.FC<{
                 />
                 ,{' '}
                 {ctx.editable ? (
-                  <select
-                    aria-label="সম্পর্কের ধরন"
-                    value={fields.relationPrefix}
-                    onChange={(e) =>
-                      update(
-                        'relationPrefix',
-                        e.target.value as CertificateFields['relationPrefix']
-                      )
-                    }
-                    className="direct-field px-0.5 bg-transparent font-medium text-neutral-900 outline-none cursor-pointer print:appearance-none"
-                  >
-                    <option value="পিতা/স্বামীঃ">পিতা/স্বামীঃ</option>
-                    <option value="পিতাঃ">পিতাঃ</option>
-                    <option value="স্বামীঃ">স্বামীঃ</option>
-                  </select>
+                  <>
+                    <select
+                      aria-label="সম্পর্কের ধরন"
+                      value={fields.relationPrefix}
+                      onChange={(e) =>
+                        update(
+                          'relationPrefix',
+                          e.target.value as CertificateFields['relationPrefix']
+                        )
+                      }
+                      className="no-print direct-field px-0.5 bg-transparent font-medium text-neutral-900 outline-none cursor-pointer"
+                    >
+                      <option value="পিতা/স্বামীঃ">পিতা/স্বামীঃ</option>
+                      <option value="পিতাঃ">পিতাঃ</option>
+                      <option value="স্বামীঃ">স্বামীঃ</option>
+                    </select>
+                    <span className="hidden print:inline">{fields.relationPrefix}</span>
+                  </>
                 ) : (
                   fields.relationPrefix
                 )}{' '}
@@ -929,72 +958,56 @@ const ClassicTableCertificate: React.FC<{
                         denseRows ? 'py-1' : 'py-1.5'
                       }`}
                     >
-                      {ctx.editable ? (
-                        <input
-                          type="text"
-                          aria-label={`নাম ${index + 1}`}
-                          value={row.name}
-                          onChange={(e) => updateRow(row.id, 'name', e.target.value)}
-                          placeholder={ctx.isEn ? 'Heir name' : 'ওয়ারিশের নাম'}
-                          className="direct-cell-input text-center font-semibold placeholder:text-slate-400/80 placeholder:font-normal"
-                        />
-                      ) : (
-                        row.name || '\u00A0'
-                      )}
+                      <CellEdit
+                        ariaLabel={`নাম ${index + 1}`}
+                        value={row.name}
+                        placeholder={ctx.isEn ? 'Heir name' : 'ওয়ারিশের নাম'}
+                        className="text-center font-semibold placeholder:text-slate-400/80 placeholder:font-normal"
+                        editable={ctx.editable}
+                        onChange={(raw) => updateRow(row.id, 'name', raw)}
+                      />
                     </td>
                     <td
                       className={`border border-neutral-900 px-1.5 text-center ${
                         denseRows ? 'py-1' : 'py-1.5'
                       }`}
                     >
-                      {ctx.editable ? (
-                        <input
-                          type="text"
-                          aria-label={`জন্ম তারিখ ${index + 1}`}
-                          value={row.dob}
-                          onChange={(e) => updateRow(row.id, 'dob', e.target.value, true)}
-                          placeholder={ctx.isEn ? 'DD-MM-YYYY' : 'জন্ম তারিখ'}
-                          className="direct-cell-input text-center placeholder:text-slate-400/70"
-                        />
-                      ) : (
-                        row.dob || '\u00A0'
-                      )}
+                      <CellEdit
+                        ariaLabel={`জন্ম তারিখ ${index + 1}`}
+                        value={row.dob}
+                        placeholder={ctx.isEn ? 'DD-MM-YYYY' : 'জন্ম তারিখ'}
+                        className="text-center placeholder:text-slate-400/70"
+                        editable={ctx.editable}
+                        onChange={(raw) => updateRow(row.id, 'dob', raw, true)}
+                      />
                     </td>
                     <td
                       className={`border border-neutral-900 px-1.5 text-center ${
                         denseRows ? 'py-1' : 'py-1.5'
                       }`}
                     >
-                      {ctx.editable ? (
-                        <input
-                          type="text"
-                          aria-label={`বয়স ${index + 1}`}
-                          value={row.age}
-                          onChange={(e) => updateRow(row.id, 'age', e.target.value, true)}
-                          placeholder={ctx.isEn ? 'Age' : 'বয়স'}
-                          className="direct-cell-input text-center placeholder:text-slate-400/70"
-                        />
-                      ) : (
-                        row.age || '\u00A0'
-                      )}
+                      <CellEdit
+                        ariaLabel={`বয়স ${index + 1}`}
+                        value={row.age}
+                        placeholder={ctx.isEn ? 'Age' : 'বয়স'}
+                        className="text-center placeholder:text-slate-400/70"
+                        editable={ctx.editable}
+                        onChange={(raw) => updateRow(row.id, 'age', raw, true)}
+                      />
                     </td>
                     <td
                       className={`border border-neutral-900 px-1.5 text-center font-medium ${
                         denseRows ? 'py-1' : 'py-1.5'
                       }`}
                     >
-                      {ctx.editable ? (
-                        <input
-                          type="text"
-                          aria-label={`সম্পর্ক ${index + 1}`}
-                          value={row.relation}
-                          onChange={(e) => updateRow(row.id, 'relation', e.target.value)}
-                          placeholder={ctx.isEn ? 'Relation' : 'সম্পর্ক'}
-                          className="direct-cell-input text-center font-medium placeholder:text-slate-400/80 placeholder:font-normal"
-                        />
-                      ) : (
-                        row.relation || '\u00A0'
-                      )}
+                      <CellEdit
+                        ariaLabel={`সম্পর্ক ${index + 1}`}
+                        value={row.relation}
+                        placeholder={ctx.isEn ? 'Relation' : 'সম্পর্ক'}
+                        className="text-center font-medium placeholder:text-slate-400/80 placeholder:font-normal"
+                        editable={ctx.editable}
+                        onChange={(raw) => updateRow(row.id, 'relation', raw)}
+                      />
                     </td>
                     {ctx.editable && (
                       <td className="no-print border border-neutral-900 px-1 py-1 text-center">
@@ -1618,21 +1631,30 @@ const PurpleDottedCertificate: React.FC<{
                   ctx.isEn ? (
                     'Father/Husband Name'
                   ) : ctx.editable ? (
-                    <select
-                      aria-label="সম্পর্কের পরিচয়"
-                      value={fields.relationPrefix}
-                      onChange={(e) =>
-                        update(
-                          'relationPrefix',
-                          e.target.value as CertificateFields['relationPrefix']
-                        )
-                      }
-                      className="bg-transparent font-semibold text-neutral-900 outline-none cursor-pointer print:appearance-none"
-                    >
-                      <option value="পিতা/স্বামীঃ">পিতা/স্বামীর নাম</option>
-                      <option value="পিতাঃ">পিতার নাম</option>
-                      <option value="স্বামীঃ">স্বামীর নাম</option>
-                    </select>
+                    <>
+                      <select
+                        aria-label="সম্পর্কের পরিচয়"
+                        value={fields.relationPrefix}
+                        onChange={(e) =>
+                          update(
+                            'relationPrefix',
+                            e.target.value as CertificateFields['relationPrefix']
+                          )
+                        }
+                        className="no-print bg-transparent font-semibold text-neutral-900 outline-none cursor-pointer"
+                      >
+                        <option value="পিতা/স্বামীঃ">পিতা/স্বামীর নাম</option>
+                        <option value="পিতাঃ">পিতার নাম</option>
+                        <option value="স্বামীঃ">স্বামীর নাম</option>
+                      </select>
+                      <span className="hidden print:inline">
+                        {fields.relationPrefix === 'পিতাঃ'
+                          ? 'পিতার নাম'
+                          : fields.relationPrefix === 'স্বামীঃ'
+                            ? 'স্বামীর নাম'
+                            : 'পিতা/স্বামীর নাম'}
+                      </span>
+                    </>
                   ) : fields.relationPrefix === 'পিতাঃ' ? (
                     'পিতার নাম'
                   ) : fields.relationPrefix === 'স্বামীঃ' ? (
@@ -1960,18 +1982,15 @@ const TradeLicenceCertificate: React.FC<{
                     {ctx.isEn ? 'Organization / Business Name' : 'প্রতিষ্ঠানের নাম'}
                   </td>
                   <td className="border border-neutral-400 px-2.5 py-1.5 font-bold">
-                    {ctx.editable ? (
-                      <input
-                        type="text"
-                        aria-label="প্রতিষ্ঠানের নাম"
-                        value={tr.organizationName}
-                        onChange={(e) => updateTrade('organizationName', e.target.value)}
-                        placeholder={ctx.isEn ? 'Business Name' : 'প্রতিষ্ঠানের নাম লিখুন'}
-                        className="direct-cell-input font-bold placeholder:text-slate-400 placeholder:font-normal"
-                      />
-                    ) : (
-                      tr.organizationName || '---'
-                    )}
+                    <CellEdit
+                      ariaLabel="প্রতিষ্ঠানের নাম"
+                      value={tr.organizationName}
+                      fallback="---"
+                      placeholder={ctx.isEn ? 'Business Name' : 'প্রতিষ্ঠানের নাম লিখুন'}
+                      className="font-bold placeholder:text-slate-400 placeholder:font-normal"
+                      editable={ctx.editable}
+                      onChange={(raw) => updateTrade('organizationName', raw)}
+                    />
                   </td>
                 </tr>
                 <tr>
@@ -1979,18 +1998,15 @@ const TradeLicenceCertificate: React.FC<{
                     {ctx.isEn ? 'Owner / Proprietor Name' : 'লাইসেন্সধারী / স্বত্বাধিকারীর নাম'}
                   </td>
                   <td className="border border-neutral-400 px-2.5 py-1.5 font-bold">
-                    {ctx.editable ? (
-                      <input
-                        type="text"
-                        aria-label="মালিকের নাম"
-                        value={fields.applicantName}
-                        onChange={(e) => update('applicantName', e.target.value)}
-                        placeholder={ctx.isEn ? 'Owner Name' : 'মালিকের পূর্ণ নাম লিখুন'}
-                        className="direct-cell-input font-bold placeholder:text-slate-400 placeholder:font-normal"
-                      />
-                    ) : (
-                      fields.applicantName || '---'
-                    )}
+                    <CellEdit
+                      ariaLabel="মালিকের নাম"
+                      value={fields.applicantName}
+                      fallback="---"
+                      placeholder={ctx.isEn ? 'Owner Name' : 'মালিকের পূর্ণ নাম লিখুন'}
+                      className="font-bold placeholder:text-slate-400 placeholder:font-normal"
+                      editable={ctx.editable}
+                      onChange={(raw) => update('applicantName', raw)}
+                    />
                   </td>
                 </tr>
                 <tr>
@@ -1998,18 +2014,15 @@ const TradeLicenceCertificate: React.FC<{
                     {ctx.isEn ? 'Father / Husband Name' : 'পিতা / স্বামীর নাম'}
                   </td>
                   <td className="border border-neutral-400 px-2.5 py-1.5">
-                    {ctx.editable ? (
-                      <input
-                        type="text"
-                        aria-label="পিতা/স্বামীর নাম"
-                        value={fields.fatherOrHusbandName}
-                        onChange={(e) => update('fatherOrHusbandName', e.target.value)}
-                        placeholder={ctx.isEn ? 'Father/Husband Name' : 'পিতা/স্বামীর নাম'}
-                        className="direct-cell-input placeholder:text-slate-400"
-                      />
-                    ) : (
-                      fields.fatherOrHusbandName || '---'
-                    )}
+                    <CellEdit
+                      ariaLabel="পিতা/স্বামীর নাম"
+                      value={fields.fatherOrHusbandName}
+                      fallback="---"
+                      placeholder={ctx.isEn ? 'Father/Husband Name' : 'পিতা/স্বামীর নাম'}
+                      className="placeholder:text-slate-400"
+                      editable={ctx.editable}
+                      onChange={(raw) => update('fatherOrHusbandName', raw)}
+                    />
                   </td>
                 </tr>
                 <tr>
@@ -2017,18 +2030,15 @@ const TradeLicenceCertificate: React.FC<{
                     {ctx.isEn ? 'Mother Name' : 'মাতার নাম'}
                   </td>
                   <td className="border border-neutral-400 px-2.5 py-1.5">
-                    {ctx.editable ? (
-                      <input
-                        type="text"
-                        aria-label="মাতার নাম"
-                        value={fields.motherName}
-                        onChange={(e) => update('motherName', e.target.value)}
-                        placeholder="----"
-                        className="direct-cell-input placeholder:text-slate-400"
-                      />
-                    ) : (
-                      fields.motherName || '----'
-                    )}
+                    <CellEdit
+                      ariaLabel="মাতার নাম"
+                      value={fields.motherName}
+                      fallback="----"
+                      placeholder="----"
+                      className="placeholder:text-slate-400"
+                      editable={ctx.editable}
+                      onChange={(raw) => update('motherName', raw)}
+                    />
                   </td>
                 </tr>
                 <tr>
@@ -2037,23 +2047,28 @@ const TradeLicenceCertificate: React.FC<{
                   </td>
                   <td className="border border-neutral-400 px-2.5 py-1.5">
                     {ctx.editable ? (
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="text"
-                          value={tr.businessNature}
-                          onChange={(e) => updateTrade('businessNature', e.target.value)}
-                          placeholder={ctx.isEn ? 'Proprietorship' : 'একক মালিকানা'}
-                          className="direct-cell-input w-[40%] placeholder:text-slate-400"
-                        />
-                        <span>—</span>
-                        <input
-                          type="text"
-                          value={tr.businessType}
-                          onChange={(e) => updateTrade('businessType', e.target.value)}
-                          placeholder={ctx.isEn ? 'Grocery / Store' : 'ব্যবসার ধরন'}
-                          className="direct-cell-input flex-1 placeholder:text-slate-400"
-                        />
-                      </div>
+                      <>
+                        <div className="no-print flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={tr.businessNature}
+                            onChange={(e) => updateTrade('businessNature', e.target.value)}
+                            placeholder={ctx.isEn ? 'Proprietorship' : 'একক মালিকানা'}
+                            className="direct-cell-input w-[40%] placeholder:text-slate-400"
+                          />
+                          <span>—</span>
+                          <input
+                            type="text"
+                            value={tr.businessType}
+                            onChange={(e) => updateTrade('businessType', e.target.value)}
+                            placeholder={ctx.isEn ? 'Grocery / Store' : 'ব্যবসার ধরন'}
+                            className="direct-cell-input flex-1 placeholder:text-slate-400"
+                          />
+                        </div>
+                        <span className="hidden print:inline">
+                          {`${tr.businessNature || '---'} — ${tr.businessType || '---'}`}
+                        </span>
+                      </>
                     ) : (
                       `${tr.businessNature || '---'} — ${tr.businessType || '---'}`
                     )}
@@ -2222,17 +2237,15 @@ const TradeLicenceCertificate: React.FC<{
                     ] as const
                   ).map((feeKey) => (
                     <td key={feeKey} className="border border-neutral-400 px-1 py-1.5">
-                      {ctx.editable ? (
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          value={f[feeKey]}
-                          onChange={(e) => updateFee(feeKey, e.target.value)}
-                          className="direct-cell-input text-center font-semibold"
-                        />
-                      ) : (
-                        f[feeKey] || '০'
-                      )}
+                      <CellEdit
+                        ariaLabel={feeKey}
+                        inputMode="numeric"
+                        value={f[feeKey]}
+                        fallback="০"
+                        className="text-center font-semibold"
+                        editable={ctx.editable}
+                        onChange={(raw) => updateFee(feeKey, raw)}
+                      />
                     </td>
                   ))}
                   <td className="border border-neutral-400 px-2 py-1.5 font-bold bg-teal-50/40">

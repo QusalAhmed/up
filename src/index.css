@@ -433,6 +433,7 @@ dialog.Drawer[open]:where(:not([data-closing]))::backdrop {
   .direct-field {
     background-color: transparent !important;
     border-bottom-color: transparent !important;
+    min-width: 0 !important;
     padding-left: 0 !important;
     padding-right: 0 !important;
   }
